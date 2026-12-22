@@ -1,0 +1,32 @@
+import type { Enrollment, Exam, Report, StudyTask, Subject } from './records.ts'
+import { defaultSettings, type Settings } from './settings.ts'
+import type { CalendarEvent, SyllabusEntry } from './university.ts'
+
+/** 保存する記録のまとまり。機能を足すごとに、ここに種類を足していく */
+export interface PlannerData {
+  /** 保存の形の版。形を変えたら増やし、古い形からの直し方を storage に書く */
+  version: 6
+  subjects: Subject[]
+  reports: Report[]
+  exams: Exam[]
+  tasks: StudyTask[]
+  /** 大学のデータ。読み込み直すと置き換わる */
+  syllabus: SyllabusEntry[]
+  /** 学年とコース。まだ選んでいなければ null */
+  enrollment: Enrollment | null
+  /** 大学のデータ。取り込み直すと置き換わる */
+  calendarEvents: CalendarEvent[]
+  settings: Settings
+}
+
+export const emptyPlannerData: PlannerData = {
+  version: 6,
+  subjects: [],
+  reports: [],
+  exams: [],
+  tasks: [],
+  syllabus: [],
+  enrollment: null,
+  calendarEvents: [],
+  settings: defaultSettings,
+}

@@ -1,0 +1,55 @@
+import { expect, test } from 'vitest'
+import { emptyPlannerData } from '../domain/plannerData.ts'
+import { createBrowserStore } from './browserStore.ts'
+
+function fakeStorage(initial: string | null = null) {
+  let value = initial
+  return { getItem: () => value, setItem: (_key: string, next: string) => void (value = next) }
+}
+
+test('何も保存していなければ、空の記録を返す', async () => {
+  expect(await createBrowserStore(fakeStorage()).load()).toEqual(emptyPlannerData)
+})
+
+test('保存した記録を、そのまま読み込める', async () => {
+  const store = createBrowserStore(fakeStorage())
+  const data = {
+    ...emptyPlannerData,
+    exams: [{ id: 'x', subjectCode: 'ZA01', kind: 'creditExam', period: null, status: 'passed' } as const],
+  }
+  await store.save(data)
+  expect(await store.load()).toEqual(data)
+})
+
+test('前の版で保存した記録は、中身を残したまま今の形に直す', async () => {
+  const subjects = [{ code: 'ZA01' }]
+  const old = JSON.stringify({ version: 1, subjects, reports: [], exams: [] })
+  expect(await createBrowserStore(fakeStorage(old)).load()).toEqual({
+    ...emptyPlannerData,
+    subjects: [{ code: 'ZA01', statusFixed: false, tasksEdited: false, completionMark: null }],
+  })
+})
+
+test('版5の作業から、使わなくなった予定日を外して引き継ぐ', async () => {
+  const tasks = [{ id: 'a', status: 'inProgress', plannedDate: null }]
+  const old = JSON.stringify({ ...emptyPlannerData, version: 5, tasks })
+  expect(await createBrowserStore(fakeStorage(old)).load()).toEqual({
+    ...emptyPlannerData,
+    tasks: [{ id: 'a', status: 'inProgress', postponedOn: null }],
+  })
+})
+
+test('版3で保存したシラバスも、中身を残したまま引き継ぐ', async () => {
+  const old = JSON.stringify({ ...emptyPlannerData, version: 3, enrollment: undefined, syllabus: [{ code: 'ZA01' }] })
+  expect(await createBrowserStore(fakeStorage(old)).load()).toEqual({
+    ...emptyPlannerData,
+    syllabus: [{ code: 'ZA01', category: null, yearLevel: null, courses: [] }],
+  })
+})
+
+test.each(['{こわれた', 'null', '{"version":99}', '{"version":1,"subjects":[]}'])(
+  '読めない記録は、空とみなさずにエラーにする：%s',
+  async (text) => {
+    await expect(createBrowserStore(fakeStorage(text)).load()).rejects.toThrow('読み込めません')
+  },
+)

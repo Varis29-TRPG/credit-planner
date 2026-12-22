@@ -1,0 +1,330 @@
+/** 科目の詳細画面（仕様書 S-03）で、記録を直すときのルール。どれも新しいデータを返し、元は変えない */
+import type { DateString } from './date.ts'
+import type { PeriodId } from './period.ts'
+import type { PlannerData } from './plannerData.ts'
+import type { Exam, Report, StudyTask, StudyTaskStatus, Subject, SubjectStatus } from './records.ts'
+import { decideSubjectStatus } from './subjectStatus.ts'
+
+export type ExamResult = 'passed' | 'failed' | 'absent'
+
+export const isFinishedSubject = ({ status }: Subject) =>
+  status === 'completed' || status === 'recognized'
+
+export const tasksOfSubject = (data: PlannerData, code: string): StudyTask[] =>
+  data.tasks.filter((task) => task.subjectCode === code).sort((a, b) => a.order - b.order)
+
+/** 期が分からない試験の結果は、科目ごとに1件だけ持つ */
+export const undatedExamId = (code: string) => `${code}:gradePage`
+
+export const examId = (code: string, period: PeriodId) => `${code}:${period}`
+
+const isExamResult = (status: Exam['status']): status is ExamResult =>
+  status === 'passed' || status === 'failed' || status === 'absent'
+
+/** 試験の結果。合格が1つでもあれば合格、なければ一番新しい結果 */
+export function findExamResult(data: PlannerData, code: string): ExamResult | null {
+  const results = data.exams
+    .filter((exam) => exam.subjectCode === code)
+    .map((exam) => exam.status)
+    .filter(isExamResult)
+  return results.includes('passed') ? 'passed' : (results.at(-1) ?? null)
+}
+
+/** 今、結果を入れる対象の試験のID。受ける試験期が決まっていなければ、期が分からない試験 */
+function currentExamId(data: PlannerData, code: string): string {
+  const period = data.subjects.find((subject) => subject.code === code)?.plannedPeriod
+  return period ? examId(code, period) : undatedExamId(code)
+}
+
+export function findCurrentExamResult(data: PlannerData, code: string): ExamResult | null {
+  const status = data.exams.find((exam) => exam.id === currentExamId(data, code))?.status
+  return status && isExamResult(status) ? status : null
+}
+
+/** 今の試験より前に受けた、試験の結果 */
+export const findPastExams = (data: PlannerData, code: string): Exam[] =>
+  data.exams.filter(
+    (exam) =>
+      exam.subjectCode === code &&
+      isExamResult(exam.status) &&
+      exam.id !== currentExamId(data, code),
+  )
+
+const mapSubject = (data: PlannerData, code: string, change: (subject: Subject) => Subject) => ({
+  ...data,
+  subjects: data.subjects.map((subject) => (subject.code === code ? change(subject) : subject)),
+})
+
+/** 記録に合わせて状態を決め直す。自分で決めた状態は変えない */
+function refreshStatus(data: PlannerData, code: string): PlannerData {
+  return mapSubject(data, code, (subject) => {
+    if (subject.statusFixed) return subject
+    const status = decideSubjectStatus({
+      credits: subject.credits,
+      route: subject.route,
+      grade: subject.grade,
+      reports: data.reports.filter((report) => report.subjectCode === code),
+      hasPassedExam: findExamResult(data, code) === 'passed',
+      // スクーリングの記録は、まだ保存していない（フェーズ3で足す）
+      hasPassedSchooling: false,
+      hasStartedTask: data.tasks.some((t) => t.subjectCode === code && t.status !== 'notStarted'),
+      hasAppliedSchooling: false,
+    })
+    return { ...subject, status }
+  })
+}
+
+// ---- 科目 ----
+
+export function updateSubject(
+  data: PlannerData,
+  code: string,
+  changes: Partial<Omit<Subject, 'code' | 'status' | 'statusFixed'>>,
+): PlannerData {
+  return refreshStatus(
+    mapSubject(data, code, (subject) => ({ ...subject, ...changes })),
+    code,
+  )
+}
+
+/** 状態を自分で決める。null なら「アプリに任せる」 */
+export function setSubjectStatus(
+  data: PlannerData,
+  code: string,
+  status: SubjectStatus | null,
+): PlannerData {
+  const next = mapSubject(data, code, (subject) => ({
+    ...subject,
+    status: status ?? subject.status,
+    statusFixed: status !== null,
+  }))
+  return refreshStatus(next, code)
+}
+
+/**
+ * 受ける試験期を自分で決める。null なら「アプリに任せる」。
+ * 科目修得試験を受けるということなので、取り方も「リポートと試験」に決まる。
+ */
+export function setExamPeriod(
+  data: PlannerData,
+  code: string,
+  period: PeriodId | null,
+): PlannerData {
+  // まだ受けていない試験の予定だけを入れ替え、前に受けた結果は残す
+  const exams = data.exams.filter((exam) => exam.subjectCode !== code || exam.status !== 'planned')
+  const id = period && examId(code, period)
+  if (period && id && !exams.some((exam) => exam.id === id)) {
+    exams.push({ id, subjectCode: code, kind: 'creditExam', period, status: 'planned' })
+  }
+  const next = mapSubject({ ...data, exams }, code, (subject) => ({
+    ...subject,
+    plannedPeriod: period,
+    periodFixed: period !== null,
+    ...(period !== null && { route: 'reportAndExam' as const, routeFixed: true }),
+  }))
+  return refreshStatus(
+    {
+      ...next,
+      tasks: data.tasks.map((task) =>
+        task.subjectCode === code && task.kind === 'takeExam'
+          ? { ...task, related: id ? { kind: 'exam', id } : null }
+          : task,
+      ),
+    },
+    code,
+  )
+}
+
+// ---- リポートと試験 ----
+
+const isSubmitted = (report: Report) =>
+  report.status === 'passed' || report.status === 'awaitingResult'
+
+const isTaskOf = (task: StudyTask, kind: 'report' | 'exam', id: string) =>
+  task.related?.kind === kind && task.related.id === id
+
+function changeTaskStatus(task: StudyTask, status: StudyTaskStatus, doneDate: DateString | null) {
+  return task.status === status
+    ? task
+    : { ...task, status, doneDate: status === 'done' ? doneDate : null, postponedOn: null }
+}
+
+/** リポートの記録を直し、そのリポートを書く作業もそろえる */
+export function updateReport(
+  data: PlannerData,
+  id: string,
+  changes: Partial<Pick<Report, 'status' | 'submitMethod' | 'submittedDate' | 'passedDate'>>,
+): PlannerData {
+  const current = data.reports.find((report) => report.id === id)
+  if (!current) throw new Error(`リポートの記録が見つかりません：${id}`)
+  const report = { ...current, ...changes }
+  if (report.status !== 'passed') report.passedDate = null
+  if (report.status === 'notSubmitted') report.submittedDate = null
+  const next: PlannerData = {
+    ...data,
+    reports: data.reports.map((r) => (r.id === id ? report : r)),
+    tasks:
+      report.status === current.status
+        ? data.tasks
+        : data.tasks.map((task) => {
+            if (!isTaskOf(task, 'report', id)) return task
+            if (isSubmitted(report)) return changeTaskStatus(task, 'done', report.submittedDate)
+            return report.status === 'notSubmitted' ? changeTaskStatus(task, 'notStarted', null) : task
+          }),
+  }
+  return refreshStatus(next, report.subjectCode)
+}
+
+/** 今の試験の結果を直す。null なら結果なし。前に受けた試験の結果には触らない */
+export function setExamResult(
+  data: PlannerData,
+  code: string,
+  result: ExamResult | null,
+): PlannerData {
+  const period = data.subjects.find((subject) => subject.code === code)?.plannedPeriod ?? null
+  const id = currentExamId(data, code)
+  const exams = data.exams.filter((exam) => exam.id !== id)
+  if (result !== null || period !== null) {
+    exams.push({ id, subjectCode: code, kind: 'creditExam', period, status: result ?? 'planned' })
+  }
+  const tasks = data.tasks.map((task) =>
+    task.subjectCode === code && task.kind === 'takeExam'
+      ? changeTaskStatus(task, result === 'passed' ? 'done' : 'notStarted', null)
+      : task,
+  )
+  return refreshStatus({ ...data, exams, tasks }, code)
+}
+
+// ---- 作業 ----
+
+/** 作業に合わせて、まだ結果の出ていないリポートの状態をそろえる */
+function syncReportWithTask(
+  report: Report,
+  status: StudyTaskStatus,
+  today: DateString,
+  isAlreadySent: boolean,
+): Report {
+  if (status !== 'done') {
+    return report.status === 'awaitingResult'
+      ? { ...report, status: 'notSubmitted', submittedDate: null }
+      : report
+  }
+  // 郵送は、書き終えても送るまでは提出したことにならない
+  const canSubmit = report.submitMethod === 'web' || isAlreadySent
+  return report.status === 'notSubmitted' && canSubmit
+    ? { ...report, status: 'awaitingResult', submittedDate: today }
+    : report
+}
+
+function applyTaskStatus(
+  data: PlannerData,
+  code: string,
+  targets: StudyTask[],
+  status: StudyTaskStatus,
+  today: DateString,
+  isAlreadySent: boolean,
+): PlannerData {
+  const changed = targets.filter((task) => task.status !== status)
+  const ids = new Set(changed.map((task) => task.id))
+  const next: PlannerData = {
+    ...data,
+    tasks: data.tasks.map((task) =>
+      ids.has(task.id) ? changeTaskStatus(task, status, today) : task,
+    ),
+    reports: data.reports.map((report) =>
+      changed.some((task) => isTaskOf(task, 'report', report.id))
+        ? syncReportWithTask(report, status, today, isAlreadySent)
+        : report,
+    ),
+  }
+  return refreshStatus(next, code)
+}
+
+function findTask(data: PlannerData, id: string): StudyTask {
+  const task = data.tasks.find((t) => t.id === id)
+  if (!task) throw new Error(`作業が見つかりません：${id}`)
+  return task
+}
+
+export function setTaskStatus(
+  data: PlannerData,
+  id: string,
+  status: StudyTaskStatus,
+  today: DateString,
+): PlannerData {
+  const task = findTask(data, id)
+  return applyTaskStatus(data, task.subjectCode, [task], status, today, false)
+}
+
+/** 今日はここでやめる（F-17）。途中までなら「途中」にし、残りは次の日から計画に入れ直す */
+export function postponeTask(
+  data: PlannerData,
+  id: string,
+  hasProgress: boolean,
+  today: DateString,
+): PlannerData {
+  const next = hasProgress ? setTaskStatus(data, id, 'inProgress', today) : data
+  return {
+    ...next,
+    tasks: next.tasks.map((task) => (task.id === id ? { ...task, postponedOn: today } : task)),
+  }
+}
+
+/** 「途中まで」「できなかった」を取り消して、今日の作業に戻す */
+export const resumeTask = (data: PlannerData, id: string): PlannerData => ({
+  ...data,
+  tasks: data.tasks.map((task) => (task.id === id ? { ...task, postponedOn: null } : task)),
+})
+
+/**
+ * 「ここまで完了」（F-19）：選んだ作業と、それより前の作業をまとめて完了にする。
+ * 提出まで済ませたあとに使うものなので、リポートは提出方法に関係なく「結果待ち」にする。
+ */
+export function completeTasksUpTo(data: PlannerData, id: string, today: DateString): PlannerData {
+  const last = findTask(data, id)
+  const targets = tasksOfSubject(data, last.subjectCode).filter((task) => task.order <= last.order)
+  return applyTaskStatus(data, last.subjectCode, targets, 'done', today, true)
+}
+
+/** 作業リストを入れ替えて、順番を振り直す。自分で直した印を付けて、作り直されないようにする */
+function replaceTasks(data: PlannerData, code: string, tasks: StudyTask[]): PlannerData {
+  const numbered = tasks.map((task, index) => ({ ...task, order: index + 1 }))
+  const next = mapSubject(data, code, (subject) => ({ ...subject, tasksEdited: true }))
+  return refreshStatus(
+    { ...next, tasks: [...data.tasks.filter((task) => task.subjectCode !== code), ...numbered] },
+    code,
+  )
+}
+
+/** 自分で作業を足す。まだ終わっていないリポートか試験があれば、その前に入れる */
+export function addTask(data: PlannerData, code: string, title: string, id: string): PlannerData {
+  const tasks = tasksOfSubject(data, code)
+  const next = tasks.findIndex(
+    ({ kind, status }) => (kind === 'writeReport' || kind === 'takeExam') && status !== 'done',
+  )
+  const position = next === -1 ? tasks.length : next
+  const task: StudyTask = {
+    id,
+    subjectCode: code,
+    kind: 'custom',
+    title,
+    order: 0,
+    status: 'notStarted',
+    postponedOn: null,
+    doneDate: null,
+    related: null,
+  }
+  return replaceTasks(data, code, tasks.toSpliced(position, 0, task))
+}
+
+export function renameTask(data: PlannerData, id: string, title: string): PlannerData {
+  const { subjectCode } = findTask(data, id)
+  const tasks = tasksOfSubject(data, subjectCode).map((t) => (t.id === id ? { ...t, title } : t))
+  return replaceTasks(data, subjectCode, tasks)
+}
+
+export function deleteTask(data: PlannerData, id: string): PlannerData {
+  const { subjectCode } = findTask(data, id)
+  const tasks = tasksOfSubject(data, subjectCode).filter((task) => task.id !== id)
+  return replaceTasks(data, subjectCode, tasks)
+}
