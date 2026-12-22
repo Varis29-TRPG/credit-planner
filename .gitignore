@@ -1,0 +1,32 @@
+# 個人的な情報（成績、単位数、実際の成績ページのデータなど）。絶対にGitHubに上げない
+docs/private/
+
+# 大学の資料（シラバス、日程表）から作ったデータ。GitHubに上げない
+data/private/
+
+# 環境変数（APIキーなど）。見本の .env.example だけは上げてよい
+.env
+.env.*
+!.env.example
+
+# 自動で作られるもの
+node_modules/
+dist/
+dist-ssr/
+coverage/
+*.tsbuildinfo
+*.local
+
+# ログ
+logs/
+*.log
+
+# エディタやOSが作るファイル
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Claude Codeの個人用の設定
+.claude/settings.local.json
