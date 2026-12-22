@@ -1,0 +1,168 @@
+import { describe, expect, test } from 'vitest'
+import { applyExamCalendar } from '../calendar/deadlines.ts'
+import { sampleEvents } from '../calendar/sampleEvents.ts'
+import type { DateString } from '../domain/date.ts'
+import type { PeriodId } from '../domain/period.ts'
+import { emptyPlannerData, type PlannerData } from '../domain/plannerData.ts'
+import {
+  completeTasksUpTo,
+  postponeTask,
+  resumeTask,
+  setExamPeriod,
+  setTaskStatus,
+  updateReport,
+  updateSubject,
+} from '../domain/subjectEdit.ts'
+import type { GradeRecord } from '../gradeImport/parseGradePage.ts'
+import { applyImport } from '../gradeImport/reconcile.ts'
+import { sampleSyllabus } from '../syllabus/sampleSyllabus.ts'
+import { importSyllabus } from '../syllabus/studyTasks.ts'
+import { findNearestDeadline } from './nearestDeadline.ts'
+import { buildStudyPlan } from './studyPlan.ts'
+
+const noResult = { status: null, date: null }
+const record = (code: string, credits: 2 | 4): GradeRecord => ({
+  code,
+  shortName: `略称${code}`,
+  credits,
+  category: 'specialized',
+  abolishDate: null,
+  grade: null,
+  basicReport: noResult,
+  advancedReport: noResult,
+  exam: null,
+  liveSchooling: null,
+  inetSchooling: null,
+  issues: [],
+})
+const other = { arrival: 'other', earliestExamPeriod: null, availableFrom: null } as const
+const registered = applyImport(
+  emptyPlannerData,
+  [record('ZB01', 4), record('ZB02', 2), record('ZB03', 2)],
+  { sides: {}, arrivals: { ZB01: other, ZB02: other, ZB03: other }, removedCodes: [] },
+)
+const initial = applyExamCalendar(importSyllabus(registered, sampleSyllabus), sampleEvents, new Date())
+
+/** 2月期：リポート締切は12月8日、目標は12月1日、試験は2月5〜11日 */
+const february: PeriodId = 'exam:2026:2月期'
+const start: DateString = '2026-11-20'
+const planned = setExamPeriod(initial, 'ZB03', february)
+const ids = (data: PlannerData, today: DateString) => buildStudyPlan(data, today).today.map(({ task }) => task.id)
+
+describe('今日の作業', () => {
+  test('試験期を選んでいない科目は出さない', () => {
+    expect(ids(initial, start)).toEqual([])
+    expect(ids(planned, start)).toEqual(['ZB03:read:1'])
+  })
+
+  test('目標日が近づいたら、間に合うように増やす', () => {
+    // 残り4つを、11月30日と12月1日の2日で終える
+    expect(ids(planned, '2026-11-30')).toEqual(['ZB03:read:1', 'ZB03:read:2'])
+  })
+
+  test('余裕日数に入ったら、本当の締切に合わせる', () => {
+    const plan = buildStudyPlan(planned, '2026-12-07')
+    expect(plan.today).toHaveLength(2)
+    expect([...plan.plannedDates.values()].every((date) => date <= '2026-12-08')).toBe(true)
+  })
+
+  test('完了しても、今日の分は増えずに残る。先にやるなら次の作業が出る', () => {
+    const done = setTaskStatus(planned, 'ZB03:read:1', 'done', start)
+    const plan = buildStudyPlan(done, start)
+    expect(plan.today.map(({ task }) => [task.id, task.status])).toEqual([['ZB03:read:1', 'done']])
+    expect(plan.next?.task.id).toBe('ZB03:read:2')
+    expect(ids(done, '2026-11-21')).toEqual(['ZB03:read:2'])
+  })
+
+  test('先にやった作業も、今日の作業に並ぶ', () => {
+    const both = completeTasksUpTo(planned, 'ZB03:read:2', start)
+    expect(ids(both, start)).toEqual(['ZB03:read:1', 'ZB03:read:2'])
+  })
+
+  test('途中まで・できなかった作業は、今日は出し直さず、明日また出す', () => {
+    const half = postponeTask(planned, 'ZB03:read:1', true, start)
+    const plan = buildStudyPlan(half, start)
+    expect(plan.today[0].task).toMatchObject({ id: 'ZB03:read:1', status: 'inProgress', postponedOn: start })
+    expect(plan.plannedDates.get('ZB03:read:1')).toBe('2026-11-21')
+    expect(ids(half, '2026-11-21')).toEqual(['ZB03:read:1'])
+
+    const none = postponeTask(planned, 'ZB03:read:1', false, start)
+    expect(none.tasks.find((t) => t.id === 'ZB03:read:1')?.status).toBe('notStarted')
+    expect(resumeTask(none, 'ZB03:read:1')).toEqual(planned)
+  })
+
+  test('学習を始められる日が先の科目は、前倒しでも出さない', () => {
+    const later = updateSubject(planned, 'ZB03', { availableFrom: '2026-11-25' })
+    expect(buildStudyPlan(later, start)).toMatchObject({ today: [], next: null })
+    expect(ids(later, '2026-11-25')).toEqual(['ZB03:read:1'])
+  })
+})
+
+describe('試験を受ける日', () => {
+  const submitted = updateReport(planned, 'ZB03:basic', { status: 'passed' })
+  const ready = completeTasksUpTo(submitted, 'ZB03:writeReport:basic', start)
+
+  test('試験期間の初日に出す', () => {
+    expect(buildStudyPlan(ready, '2027-02-04').plannedDates.get('ZB03:takeExam')).toBe('2027-02-05')
+    expect(ids(ready, '2027-02-04')).toEqual([])
+    expect(ids(ready, '2027-02-05')).toEqual(['ZB03:takeExam'])
+  })
+
+  test('受けられなかったら、次の日にまた出す', () => {
+    const missed = postponeTask(ready, 'ZB03:takeExam', false, '2027-02-05')
+    expect(buildStudyPlan(missed, '2027-02-05').plannedDates.get('ZB03:takeExam')).toBe('2027-02-06')
+    expect(ids(missed, '2027-02-06')).toEqual(['ZB03:takeExam'])
+  })
+
+  test('試験期間が終わったら、知らせる', () => {
+    expect(ids(ready, '2027-02-11')).toEqual(['ZB03:takeExam'])
+    const plan = buildStudyPlan(ready, '2027-02-12')
+    expect(plan.today).toEqual([])
+    expect(plan.problems.join()).toContain('試験期間が終わりました')
+  })
+
+  test('リポートを出していない科目の試験は出さない', () => {
+    expect(ids(planned, '2027-02-05')).not.toContain('ZB03:takeExam')
+  })
+})
+
+describe('知らせること', () => {
+  const problems = (data: PlannerData, today: DateString) => buildStudyPlan(data, today).problems.join('\n')
+
+  test('リポート締切を過ぎた・締切が分からない', () => {
+    expect(problems(planned, '2026-12-08')).not.toContain('締切を過ぎている')
+    expect(problems(planned, '2026-12-09')).toContain('リポート締切を過ぎている')
+    expect(problems(setExamPeriod(initial, 'ZB03', 'exam:2027:6月期'), start)).toContain('締切が分からない')
+  })
+
+  test('1日の上限のせいで間に合わない見込み', () => {
+    const all = ['ZB01', 'ZB02', 'ZB03'].reduce((data, code) => setExamPeriod(data, code, february), initial)
+    expect(problems(all, start)).toBe('')
+    expect(problems(all, '2026-12-08')).toContain('間に合わないおそれ')
+  })
+
+  test('仮の締切で計画している期', () => {
+    const next = setExamPeriod(initial, 'ZB03', 'exam:2027:2月期')
+    expect(buildStudyPlan(next, start).tentativePeriods).toEqual(['2028年2月期（2027年度）'])
+    expect(buildStudyPlan(planned, start).tentativePeriods).toEqual([])
+  })
+})
+
+describe('一番近い締切', () => {
+  test('始まる前は始まりまで、始まったら終わりまでを数える', () => {
+    const at = (today: DateString) => findNearestDeadline(planned, today)
+    expect(at('2026-12-23')).toMatchObject({ label: '体験版締切', daysLeft: 13 })
+    expect(at('2027-01-06')).toMatchObject({ label: '申込開始', daysLeft: 9 })
+    expect(at('2027-01-15')).toMatchObject({ label: '申込の終わり', daysLeft: 4 })
+    expect(at('2027-02-11')).toMatchObject({ label: '試験の終わり', daysLeft: 0 })
+  })
+
+  test('体験版を受けていれば、体験版の締切は出さない', () => {
+    const data = { ...planned, settings: { ...planned.settings, webTrialDone: true } }
+    expect(findNearestDeadline(data, '2026-12-23')?.label).toBe('申込開始')
+  })
+
+  test('締切がなければ null', () => {
+    expect(findNearestDeadline(emptyPlannerData, start)).toBeNull()
+  })
+})
