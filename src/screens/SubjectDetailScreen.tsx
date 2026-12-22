@@ -1,0 +1,320 @@
+/** 科目の詳細（仕様書 S-03）：1科目のすべてを見て、直す */
+import { fiscalYearOf, todayInJapan } from '../domain/date.ts'
+import { formatPeriodId } from '../domain/period.ts'
+import type { PlannerData } from '../domain/plannerData.ts'
+import {
+  examStatusLabels,
+  gradeLabels,
+  reportStatusLabels,
+  reportTypeLabels,
+  subjectStatusLabels,
+  submitMethodLabels,
+  type Report,
+  type Subject,
+} from '../domain/records.ts'
+import {
+  findCurrentExamResult,
+  findPastExams,
+  isFinishedSubject,
+  setExamPeriod,
+  setExamResult,
+  setSubjectStatus,
+  updateReport,
+  updateSubject,
+} from '../domain/subjectEdit.ts'
+import { isCompletedIn } from '../domain/subjectSummary.ts'
+import {
+  availableRouteLabels,
+  creditLabels,
+  type Credits,
+  reportFormatLabels,
+  subjectCategoryLabels,
+  type SyllabusEntry,
+} from '../domain/university.ts'
+import { applySyllabus, findSyllabusEntry } from '../syllabus/studyTasks.ts'
+import { ArrivalFields, DateField, SelectField, TextField } from './fields.tsx'
+import { ExamPeriodSection } from './ExamPeriodSection.tsx'
+import { TaskList } from './TaskList.tsx'
+
+interface Props {
+  data: PlannerData
+  subject: Subject
+  onChange: (data: PlannerData) => void
+  onBack: () => void
+}
+
+type SectionProps = Omit<Props, 'onBack'>
+
+export function SubjectDetailScreen({ data, subject, onChange, onBack }: Props) {
+  const entry = findSyllabusEntry(data, subject.code)
+  const props = { data, subject, onChange }
+  return (
+    <section>
+      <button type="button" onClick={onBack}>
+        ← 科目一覧に戻る
+      </button>
+      <h2>{subject.name ?? subject.shortName}</h2>
+      <BasicInfo {...props} entry={entry} />
+      {!isFinishedSubject(subject) && <RouteSection {...props} entry={entry} />}
+      <ResultSection {...props} />
+      <TaskList {...props} />
+      <EditSection {...props} />
+    </section>
+  )
+}
+
+function BasicInfo({ data, subject, onChange, entry }: SectionProps & { entry?: SyllabusEntry }) {
+  const isFinished = isFinishedSubject(subject)
+  const textbook = entry?.textbook
+  const facts: [string, string][] = [
+    ['科目コード', subject.code],
+    ['単位数', `${subject.credits}単位`],
+    ['区分', subjectCategoryLabels[subject.category]],
+    [
+      '教材',
+      textbook
+        ? [`『${textbook.title}』`, textbook.author, textbook.publisher].filter(Boolean).join('、')
+        : 'シラバスのデータがありません',
+    ],
+  ]
+  if (subject.grade !== null) facts.push(['評価', gradeLabels[subject.grade]])
+  if (!isFinished) {
+    facts.push([
+      '受けられる最初の試験期',
+      subject.earliestExamPeriod ? formatPeriodId(subject.earliestExamPeriod) : '制限なし',
+    ])
+  }
+  return (
+    <>
+      {!isFinished && subject.abolishDate && (
+        <p className="alert">
+          この科目は {subject.abolishDate} で廃止される予定です。それまでに修得する必要があります。
+        </p>
+      )}
+      {!isFinished && subject.textbookDeadline && (
+        <p className="alert">
+          手元のテキストで試験やリポートに対応するのは {subject.textbookDeadline} までです。
+        </p>
+      )}
+      <dl className="facts">
+        {facts.map(([label, value]) => (
+          <div key={label} style={{ display: 'contents' }}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="row">
+        <SelectField
+          label="今の状態"
+          labels={subjectStatusLabels}
+          value={subject.statusFixed ? subject.status : null}
+          emptyLabel={`アプリに任せる${subject.statusFixed ? '' : `（今は「${subjectStatusLabels[subject.status]}」）`}`}
+          onChange={(status) => onChange(setSubjectStatus(data, subject.code, status))}
+        />
+        {subject.statusFixed && <span className="tag">自分で決めた状態</span>}
+      </div>
+    </>
+  )
+}
+
+function RouteSection({ data, subject, onChange, entry }: SectionProps & { entry?: SyllabusEntry }) {
+  const schoolings = entry?.routes.filter((route) => route !== 'reportAndExam') ?? []
+  const choose = (isFixed: boolean) =>
+    onChange(
+      applySyllabus(
+        // 取り方をアプリに任せるなら、自分で決めた試験期も外す
+        updateSubject(isFixed ? data : setExamPeriod(data, subject.code, null), subject.code, {
+          route: isFixed ? 'reportAndExam' : 'undecided',
+          routeFixed: isFixed,
+        }),
+      ),
+    )
+  return (
+    <>
+      <h3>取り方</h3>
+      <div className="row">
+        <label>
+          <input type="radio" checked={!subject.routeFixed} onChange={() => choose(false)} />
+          アプリに任せる
+        </label>
+        <label>
+          <input
+            type="radio"
+            checked={subject.routeFixed && subject.route === 'reportAndExam'}
+            onChange={() => choose(true)}
+          />
+          リポートと試験で取る
+        </label>
+      </div>
+      {schoolings.length > 0 && (
+        <p className="note">
+          スクーリング（{schoolings.map((route) => availableRouteLabels[route]).join('・')}
+          ）でも取れる科目です。アプリでの登録は、これから作るスクーリングの画面でできるようになります。
+        </p>
+      )}
+      <ExamPeriodSection data={data} subject={subject} onChange={onChange} />
+    </>
+  )
+}
+
+const examResultLabels = {
+  passed: examStatusLabels.passed,
+  failed: examStatusLabels.failed,
+  absent: examStatusLabels.absent,
+}
+
+function ResultSection({ data, subject, onChange }: SectionProps) {
+  const reports = data.reports.filter((report) => report.subjectCode === subject.code)
+  const pastExams = findPastExams(data, subject.code)
+  return (
+    <>
+      <h3>リポートと試験の状況</h3>
+      {reports.map((report) => (
+        <ReportFields
+          key={report.id}
+          report={report}
+          onEdit={(changes) => onChange(updateReport(data, report.id, changes))}
+        />
+      ))}
+      <div className="fields">
+        <SelectField
+          label={`試験の結果${subject.plannedPeriod ? `（${formatPeriodId(subject.plannedPeriod)}）` : ''}`}
+          labels={examResultLabels}
+          value={findCurrentExamResult(data, subject.code)}
+          emptyLabel="まだない"
+          onChange={(result) => onChange(setExamResult(data, subject.code, result))}
+        />
+      </div>
+      {pastExams.map((exam) => (
+        <p key={exam.id} className="note">
+          前の試験：{exam.period ? formatPeriodId(exam.period) : '時期は不明'}{' '}
+          {examStatusLabels[exam.status]}
+        </p>
+      ))}
+    </>
+  )
+}
+
+interface ReportFieldsProps {
+  report: Report
+  onEdit: (changes: Partial<Report>) => void
+}
+
+function ReportFields({ report, onEdit }: ReportFieldsProps) {
+  const format = report.format === null ? '形式は不明' : reportFormatLabels[report.format]
+  const isWaitingToSend = report.status === 'notSubmitted' && report.submitMethod !== 'web'
+  return (
+    <fieldset className="card">
+      <legend>
+        {reportTypeLabels[report.type]}リポート（{format}）
+      </legend>
+      <div className="fields">
+        <SelectField
+          label="状態"
+          labels={reportStatusLabels}
+          value={report.status}
+          isRequired
+          onChange={(status) => status && onEdit({ status })}
+        />
+        <SelectField
+          label="提出方法"
+          labels={submitMethodLabels}
+          value={report.submitMethod}
+          isRequired
+          onChange={(submitMethod) => submitMethod && onEdit({ submitMethod })}
+        />
+        {report.status !== 'notSubmitted' && (
+          <DateField
+            label="提出日"
+            value={report.submittedDate}
+            onChange={(submittedDate) => onEdit({ submittedDate })}
+          />
+        )}
+        {report.status === 'passed' && (
+          <DateField
+            label="合格日"
+            value={report.passedDate}
+            onChange={(passedDate) => onEdit({ passedDate })}
+          />
+        )}
+      </div>
+      {isWaitingToSend && (
+        <p className="note">
+          Web以外で出すときは、書き終えて送ったあとに、状態を「結果待ち」にしてください。
+        </p>
+      )}
+    </fieldset>
+  )
+}
+
+const completionLabels = { inYear: '今年度', earlier: '今年度より前' }
+
+function EditSection({ data, subject, onChange }: SectionProps) {
+  const fiscalYear = fiscalYearOf(todayInJapan())
+  const edit = (changes: Parameters<typeof updateSubject>[2]) =>
+    onChange(updateSubject(data, subject.code, changes))
+  const { arrival, earliestExamPeriod, availableFrom } = subject
+  const completedThisYear = isCompletedIn(subject, data.reports, fiscalYear)
+  return (
+    <details className="group">
+      <summary>内容を直す</summary>
+      <div className="fields">
+        <TextField
+          label="正式な科目名"
+          value={subject.name ?? ''}
+          onSave={(name) => edit({ name: name || null })}
+        />
+        <SelectField
+          label="単位数"
+          labels={creditLabels}
+          value={subject.credits}
+          isRequired
+          onChange={(credits) => credits && edit({ credits: Number(credits) as Credits })}
+        />
+        <SelectField
+          label="区分"
+          labels={subjectCategoryLabels}
+          value={subject.category}
+          isRequired
+          onChange={(category) => category && edit({ category })}
+        />
+        <SelectField
+          label="評価"
+          labels={gradeLabels}
+          value={subject.grade}
+          onChange={(grade) => edit({ grade })}
+        />
+        <DateField
+          label="廃止予定日"
+          value={subject.abolishDate}
+          onChange={(abolishDate) => edit({ abolishDate })}
+        />
+        <TextField
+          label="手元のテキストの版"
+          value={subject.textbookEdition ?? ''}
+          onSave={(edition) => edit({ textbookEdition: edition || null })}
+        />
+        <DateField
+          label="テキストの対応期限"
+          value={subject.textbookDeadline}
+          onChange={(textbookDeadline) => edit({ textbookDeadline })}
+        />
+        {isFinishedSubject(subject) && subject.completedDate === null && (
+          <SelectField
+            label="修得した時期"
+            labels={completionLabels}
+            value={completedThisYear === null ? null : completedThisYear ? 'inYear' : 'earlier'}
+            emptyLabel="分からない"
+            onChange={(value) =>
+              edit({ completionMark: value && { fiscalYear, isInYear: value === 'inYear' } })
+            }
+          />
+        )}
+      </div>
+      {!isFinishedSubject(subject) && (
+        <ArrivalFields choice={{ arrival, earliestExamPeriod, availableFrom }} onChange={edit} />
+      )}
+    </details>
+  )
+}

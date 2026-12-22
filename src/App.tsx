@@ -1,8 +1,142 @@
-// フェーズ0の空の画面。中身はフェーズ1から作る
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { applyExamCalendar, importStartDate, needsImport } from './calendar/deadlines.ts'
+import { examCalendarId, fetchCalendarEvents } from './calendar/fetchEvents.ts'
+import { todayInJapan } from './domain/date.ts'
+import { errorText } from './domain/errorText.ts'
+import type { PlannerData } from './domain/plannerData.ts'
+import { DeadlineScreen, type ImportState } from './screens/DeadlineScreen.tsx'
+import { ImportScreen } from './screens/ImportScreen.tsx'
+import { SubjectDetailScreen } from './screens/SubjectDetailScreen.tsx'
+import { SubjectListScreen } from './screens/SubjectListScreen.tsx'
+import { TodayScreen } from './screens/TodayScreen.tsx'
+import { createBrowserStore } from './storage/browserStore.ts'
+
+const store = createBrowserStore(localStorage)
+const calendarApiKey = import.meta.env.VITE_GOOGLE_CALENDAR_API_KEY
+
+const screenLabels = {
+  today: '今日',
+  subjects: '科目一覧',
+  deadlines: '締切',
+  import: '成績の取り込み',
+} as const
+type Screen = keyof typeof screenLabels
+
 function App() {
+  const [data, setData] = useState<PlannerData | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [screen, setScreen] = useState<Screen>('today')
+  const [selectedCode, setSelectedCode] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [importState, setImportState] = useState<ImportState>({ isRunning: false, error: null })
+  // 締切を読み込んでいる間に記録が変わっても、古い記録で上書きしないように最新を持っておく
+  const latest = useRef<PlannerData | null>(null)
+
+  const save = useCallback(async (next: PlannerData) => {
+    await store.save(next)
+    latest.current = next
+    setData(next)
+  }, [])
+
+  const importDeadlines = useCallback(async () => {
+    setImportState({ isRunning: true, error: null })
+    try {
+      const from = importStartDate(todayInJapan())
+      const events = await fetchCalendarEvents(examCalendarId, calendarApiKey, from)
+      if (latest.current) await save(applyExamCalendar(latest.current, events, new Date()))
+      setImportState({ isRunning: false, error: null })
+    } catch (reason) {
+      setImportState({ isRunning: false, error: errorText(reason) })
+    }
+  }, [save])
+
+  useEffect(() => {
+    store.load().then(
+      (loaded) => {
+        latest.current = loaded
+        setData(loaded)
+        if (needsImport(loaded)) void importDeadlines()
+      },
+      (reason: unknown) => setError(errorText(reason)),
+    )
+  }, [importDeadlines])
+
+  /** 画面での1つ1つの変更を保存する。失敗したら、画面の表示も変えずに知らせる */
+  const saveChange = (next: PlannerData) => {
+    save(next).then(
+      () => setSaveError(null),
+      (reason: unknown) => setSaveError(errorText(reason)),
+    )
+  }
+  const openScreen = (next: Screen, code: string | null = null) => {
+    setScreen(next)
+    setSelectedCode(code)
+    window.scrollTo(0, 0)
+  }
+  const selected = data?.subjects.find((subject) => subject.code === selectedCode)
+
   return (
     <main>
       <h1>単位管理アプリ</h1>
+      {error !== null && (
+        <p role="alert" className="alert">
+          {error} 元の記録を消さないように、操作を止めています。
+        </p>
+      )}
+      {data !== null && (
+        <>
+          <nav aria-label="画面の切り替え">
+            {(Object.keys(screenLabels) as Screen[]).map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-current={screen === key ? 'page' : undefined}
+                onClick={() => openScreen(key)}
+              >
+                {screenLabels[key]}
+                {key === 'deadlines' && importState.error !== null && '（要確認）'}
+              </button>
+            ))}
+          </nav>
+          {saveError !== null && (
+            <p role="alert" className="alert">
+              変更を保存できませんでした。{saveError}
+            </p>
+          )}
+          {screen === 'today' && (
+            <TodayScreen
+              data={data}
+              onChange={saveChange}
+              onSelect={(code) => openScreen('subjects', code)}
+              onOpenList={() => openScreen('subjects')}
+            />
+          )}
+          {screen === 'subjects' && !selected && (
+            <SubjectListScreen
+              data={data}
+              onSelect={(code) => openScreen('subjects', code)}
+              onChange={saveChange}
+            />
+          )}
+          {screen === 'subjects' && selected && (
+            <SubjectDetailScreen
+              key={selected.code}
+              data={data}
+              subject={selected}
+              onChange={saveChange}
+              onBack={() => openScreen('subjects')}
+            />
+          )}
+          {screen === 'deadlines' && (
+            <DeadlineScreen
+              data={data}
+              importState={importState}
+              onImport={() => void importDeadlines()}
+            />
+          )}
+          {screen === 'import' && <ImportScreen data={data} onSave={save} />}
+        </>
+      )}
     </main>
   )
 }
