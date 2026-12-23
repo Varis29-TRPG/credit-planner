@@ -5,10 +5,11 @@ import { listExamPeriodChoices } from '../domain/examPeriodChoice.ts'
 import type { PeriodId } from '../domain/period.ts'
 import type { PlannerData } from '../domain/plannerData.ts'
 import type { Subject } from '../domain/records.ts'
+import { hasSubmittedAll } from '../domain/reports.ts'
 import type { Priority } from '../domain/settings.ts'
 import { isFinishedSubject, planExamPeriod, tasksOfSubject } from '../domain/subjectEdit.ts'
 import { schedule } from './schedule.ts'
-import { findDeadlines, hasSubmittedAll, planSubject, type PlanItem } from './studyPlan.ts'
+import { findDeadlines, planSubject, type PlanItem } from './studyPlan.ts'
 
 type Deadlines = Map<PeriodId, PeriodDeadlines>
 
@@ -35,9 +36,10 @@ function isHeld(data: PlannerData, subject: Subject, deadlines: Deadlines, today
     (exam) =>
       exam.subjectCode === subject.code && exam.period === period && exam.status === 'applied',
   )
-  const application = deadlines.get(period)?.events.examApplication
-  const hasStarted = application !== undefined && application.start <= today
-  return isApplied || (hasStarted && hasSubmittedAll(data, subject))
+  const { examApplication, reportDeadline } = deadlines.get(period)?.events ?? {}
+  const hasStarted = examApplication !== undefined && examApplication.start <= today
+  const isReady = hasSubmittedAll(data.reports, subject, reportDeadline?.end ?? null)
+  return isApplied || (hasStarted && isReady)
 }
 
 const clearPeriod = (subject: Subject): Subject => ({ ...subject, plannedPeriod: null })
@@ -132,7 +134,8 @@ export function assignPeriods(data: PlannerData, today: DateString): PlannerData
       const isCurrent = period === current
       const reportEnd = group?.events.reportDeadline?.end
       const isInBuffer = reportEnd !== undefined && addDays(reportEnd, -bufferDays) < today
-      if (!isCurrent && isInBuffer && !hasSubmittedAll(working, subject)) continue
+      const isSubmitted = hasSubmittedAll(working.reports, subject, reportEnd ?? null)
+      if (!isCurrent && isInBuffer && !isSubmitted) continue
 
       const nextItems = [...items, ...plan.items]
       const nextLenient = isCurrent ? new Set([...lenient, code]) : lenient

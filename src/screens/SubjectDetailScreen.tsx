@@ -31,10 +31,12 @@ import {
   subjectCategoryLabels,
   type SyllabusEntry,
 } from '../domain/university.ts'
+import { isExamApplied, setExamApplied } from '../plan/procedures.ts'
 import { findWarnings } from '../plan/warnings.ts'
 import { applySyllabus, findSyllabusEntry } from '../syllabus/studyTasks.ts'
 import { ArrivalFields, DateField, SelectField, TextField } from './fields.tsx'
 import { ExamPeriodSection } from './ExamPeriodSection.tsx'
+import { ProcedureList } from './ProcedureList.tsx'
 import { TaskList } from './TaskList.tsx'
 import { WarningList } from './WarningList.tsx'
 
@@ -64,6 +66,7 @@ export function SubjectDetailScreen({ data, subject, onChange, onBack }: Props) 
       {!isFinishedSubject(subject) && <RouteSection {...props} entry={entry} />}
       <ResultSection {...props} />
       <TaskList {...props} />
+      <ProcedureList data={data} onChange={onChange} subjectCode={subject.code} />
       <EditSection {...props} />
     </section>
   )
@@ -174,6 +177,7 @@ const examResultLabels = {
 function ResultSection({ data, subject, onChange }: SectionProps) {
   const reports = data.reports.filter((report) => report.subjectCode === subject.code)
   const pastExams = findPastExams(data, subject.code)
+  const isApplied = isExamApplied(data, subject)
   return (
     <>
       <h3>リポートと試験の状況</h3>
@@ -184,6 +188,16 @@ function ResultSection({ data, subject, onChange }: SectionProps) {
           onEdit={(changes) => onChange(updateReport(data, report.id, changes))}
         />
       ))}
+      {isApplied !== null && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={isApplied}
+            onChange={(event) => onChange(setExamApplied(data, subject, event.target.checked))}
+          />
+          試験に申し込んだ（{subject.plannedPeriod && formatPeriodId(subject.plannedPeriod)}）
+        </label>
+      )}
       <div className="fields">
         <SelectField
           label={`試験の結果${subject.plannedPeriod ? `（${formatPeriodId(subject.plannedPeriod)}）` : ''}`}
@@ -248,7 +262,7 @@ function ReportFields({ report, onEdit }: ReportFieldsProps) {
       </div>
       {isWaitingToSend && (
         <p className="note">
-          Web以外で出すときは、書き終えて送ったあとに、状態を「結果待ち」にしてください。
+          Web以外で出すときは、書き終えると「残っている手続き」に出ます。送ったら「済み」を押してください。
         </p>
       )}
     </fieldset>

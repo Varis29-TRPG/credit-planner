@@ -123,9 +123,11 @@ export function planExamPeriod(
   code: string,
   period: PeriodId | null,
 ): PlannerData {
-  // まだ受けていない試験の予定だけを入れ替え、前に受けた結果は残す
-  const exams = data.exams.filter((exam) => exam.subjectCode !== code || exam.status !== 'planned')
   const id = period && examId(code, period)
+  // まだ受けていない試験の予定と申込だけを入れ替え、前に受けた結果は残す
+  const exams = data.exams.filter(
+    (exam) => exam.subjectCode !== code || exam.id === id || isExamResult(exam.status),
+  )
   if (period && id && !exams.some((exam) => exam.id === id)) {
     exams.push({ id, subjectCode: code, kind: 'creditExam', period, status: 'planned' })
   }

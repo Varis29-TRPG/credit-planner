@@ -11,6 +11,7 @@ import { withTentativeEvents } from '../calendar/tentative.ts'
 import { todayInJapan, type DateString } from '../domain/date.ts'
 import { formatPeriodId } from '../domain/period.ts'
 import type { PlannerData } from '../domain/plannerData.ts'
+import { setWebTrialDone } from '../plan/procedures.ts'
 import { describeTiming, formatRange } from './eventText.ts'
 
 export interface ImportState {
@@ -22,9 +23,10 @@ interface Props {
   data: PlannerData
   importState: ImportState
   onImport: () => void
+  onChange: (data: PlannerData) => void
 }
 
-export function DeadlineScreen({ data, importState, onImport }: Props) {
+export function DeadlineScreen({ data, importState, onImport, onChange }: Props) {
   const today = todayInJapan()
   const { lastImportedAt } = data.settings
   const isStale = isImportStale(data)
@@ -47,6 +49,14 @@ export function DeadlineScreen({ data, importState, onImport }: Props) {
           {importState.isRunning ? '読み込んでいます…' : '今すぐ読み直す'}
         </button>
       </div>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={data.settings.webTrialDone}
+          onChange={(event) => onChange(setWebTrialDone(data, event.target.checked))}
+        />
+        Web試験体験版を受けた（パソコンや通信環境を変えたら、チェックを外すと手続きに戻ります）
+      </label>
       {importState.error !== null && (
         <p role="alert" className="alert">
           締切を読み込めませんでした。{importState.error}

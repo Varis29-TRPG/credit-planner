@@ -6,7 +6,7 @@ import { addDays, type DateString } from '../domain/date.ts'
 import { formatPeriodId } from '../domain/period.ts'
 import type { PlannerData } from '../domain/plannerData.ts'
 import type { StudyTask, Subject } from '../domain/records.ts'
-import { requiredReportTypes } from '../domain/reports.ts'
+import { hasSubmittedAll } from '../domain/reports.ts'
 import { isFinishedSubject, tasksOfSubject } from '../domain/subjectEdit.ts'
 import { schedule, type ScheduleItem } from './schedule.ts'
 
@@ -46,17 +46,6 @@ const later = (a: DateString, b: DateString) => (a > b ? a : b)
 const isHandledToday = (task: StudyTask, today: DateString) =>
   task.doneDate === today || task.postponedOn === today
 
-export function hasSubmittedAll(data: PlannerData, subject: Subject): boolean {
-  return requiredReportTypes(subject.credits).every((type) =>
-    data.reports.some(
-      (report) =>
-        report.subjectCode === subject.code &&
-        report.type === type &&
-        (report.status === 'passed' || report.status === 'awaitingResult'),
-    ),
-  )
-}
-
 export interface PlanItem extends ScheduleItem {
   subjectCode: string
   /** 本当の締切。目標日を過ぎても、ここまでなら間に合う */
@@ -93,10 +82,8 @@ export function planSubject(
   // その日の朝の時点で残っていた作業。今日の途中で作業を終えても、今日の分が変わらないようにする
   const open = studyTasks.filter((task) => task.status !== 'done' || task.doneDate === today)
   const lastReport = open.findLastIndex((task) => task.kind === 'writeReport')
-  const isReportOpen = studyTasks.some(
-    (task) => task.kind === 'writeReport' && task.status !== 'done',
-  )
-  if (isReportOpen && reportDeadline.end < today) {
+  const isSubmitted = hasSubmittedAll(data.reports, subject, reportDeadline.end)
+  if (!isSubmitted && reportDeadline.end < today) {
     return fail(
       `${period}のリポート締切を過ぎているため、計画できません。受ける試験期を選び直してください`,
     )
@@ -115,7 +102,7 @@ export function planSubject(
   }))
 
   const examTask = tasks.find((task) => task.kind === 'takeExam')
-  if (!examTask || !hasSubmittedAll(data, subject)) return { items, examDate: null, problem: null }
+  if (!examTask || !isSubmitted) return { items, examDate: null, problem: null }
   const isExamOpen = examTask.status !== 'done' || examTask.doneDate === today
   if (!isExamOpen) return { items, examDate: null, problem: null }
   if (examPeriod.end < today) {

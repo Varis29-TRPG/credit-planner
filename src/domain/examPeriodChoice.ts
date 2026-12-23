@@ -5,7 +5,7 @@ import { fiscalYearOf, type DateString } from './date.ts'
 import { createPeriod, examPeriodLabels, type PeriodId } from './period.ts'
 import type { PlannerData } from './plannerData.ts'
 import type { Subject } from './records.ts'
-import { requiredReportTypes } from './reports.ts'
+import { hasSubmittedAll } from './reports.ts'
 import { maxExamsPerPeriod } from './settings.ts'
 
 export interface ExamPeriodChoice {
@@ -48,15 +48,12 @@ function findProblems(
   if (subject.textbookDeadline && examEnd > subject.textbookDeadline) {
     problems.push(`テキストの対応期限（${subject.textbookDeadline}）を過ぎています`)
   }
-  const isAllSubmitted = requiredReportTypes(subject.credits).every((type) =>
-    data.reports.some(
-      (report) =>
-        report.subjectCode === subject.code &&
-        report.type === type &&
-        (report.status === 'passed' || report.status === 'awaitingResult'),
-    ),
-  )
-  if (reportDeadline && reportDeadline.end < today && !isAllSubmitted) {
+  // 締切のあとに出したリポートは、この期の試験には使えない
+  if (
+    reportDeadline &&
+    reportDeadline.end < today &&
+    !hasSubmittedAll(data.reports, subject, reportDeadline.end)
+  ) {
     problems.push(`リポートの締切（${reportDeadline.end}）を過ぎています`)
   }
   if (examApplication && examApplication.end < today) {

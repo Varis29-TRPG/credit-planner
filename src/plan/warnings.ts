@@ -9,6 +9,7 @@ import { reportTypeLabels, type Subject } from '../domain/records.ts'
 import { requiredReportTypes } from '../domain/reports.ts'
 import { isFinishedSubject } from '../domain/subjectEdit.ts'
 import { findUnplacedSubjects } from './assignPeriods.ts'
+import { daysLeftOf, findProcedures } from './procedures.ts'
 import { buildStudyPlan, findDeadlines } from './studyPlan.ts'
 import { buildYearPlan } from './yearPlan.ts'
 
@@ -19,6 +20,9 @@ export interface Warning {
   subjectCode: string | null
   message: string
 }
+
+/** 手続きの締切まで、この日数を切ったら知らせる */
+const nearDays = 3
 
 const nameOf = (subject: Subject) => subject.name ?? subject.shortName
 
@@ -74,6 +78,27 @@ function findNearExpiry(data: PlannerData, today: DateString): Warning[] {
   })
 }
 
+/** 手続きの締切が近い、または過ぎた */
+function findProcedureWarnings(data: PlannerData, today: DateString): Warning[] {
+  return findProcedures(data, today).flatMap((procedure): Warning[] => {
+    const daysLeft = daysLeftOf(procedure, today)
+    if (daysLeft === null || daysLeft >= nearDays) return []
+    const { subject, title, overdueAdvice } = procedure
+    const name = subject ? `${nameOf(subject)}：` : ''
+    const rest = daysLeft === 0 ? '今日までです' : `あと${daysLeft}日です`
+    return [
+      {
+        level: 'urgent',
+        subjectCode: subject?.code ?? null,
+        message:
+          daysLeft < 0
+            ? `${name}「${title}」の締切を過ぎています。${overdueAdvice}`
+            : `${name}「${title}」は${rest}`,
+      },
+    ]
+  })
+}
+
 /** 締切の取り込みに問題がある */
 function findCalendarWarnings(data: PlannerData, today: DateString, now: Date): Warning[] {
   const warn = (message: string): Warning => ({ level: 'urgent', subjectCode: null, message })
@@ -103,6 +128,7 @@ export function findWarnings(data: PlannerData, today: DateString, now = new Dat
   const shortage = target === null ? 0 : target - earned - planned
   const warnings: Warning[] = [
     ...buildStudyPlan(data, today).problems,
+    ...findProcedureWarnings(data, today),
     ...findMissingReports(data, today),
     ...findNearExpiry(data, today),
     ...findCalendarWarnings(data, today, now),

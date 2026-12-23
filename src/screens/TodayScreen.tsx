@@ -11,6 +11,7 @@ import { findWarnings } from '../plan/warnings.ts'
 import { findSyllabusEntry } from '../syllabus/studyTasks.ts'
 import { describeTarget } from './creditText.ts'
 import { formatDate } from './eventText.ts'
+import { ProcedureList } from './ProcedureList.tsx'
 import { WarningList } from './WarningList.tsx'
 
 interface Props {
@@ -55,6 +56,7 @@ export function TodayScreen({ data, onChange, onSelect }: Props) {
       <h2>{formatDate(today)}</h2>
       <NearestDeadlineText data={data} today={today} />
       <WarningList warnings={findWarnings(data, today)} onSelect={onSelect} />
+      <ProcedureList data={data} onChange={onChange} onSelect={onSelect} />
       <h3>今日の作業</h3>
       {plan.isBlockedToday && <p>今日は勉強しない日です。</p>}
       {!plan.isBlockedToday && plan.today.length === 0 && <p>今日の作業はありません。</p>}
@@ -155,11 +157,6 @@ function TaskCard(props: TaskCardProps) {
             できなかった
           </button>
         </div>
-      )}
-      {isDone && task.kind === 'writeReport' && (
-        <p className="note">
-          Web以外で出すリポートは、送ったあとに、科目の詳細で状態を「結果待ち」にしてください。
-        </p>
       )}
     </li>
   )

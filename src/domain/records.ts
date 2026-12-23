@@ -138,36 +138,6 @@ export interface StudyTask {
   related: RelatedRecord | null
 }
 
-// ---- 手続き ----
-
-export const procedureKindLabels = {
-  mailReport: '郵送',
-  applyExam: '試験の申込',
-  webTrial: '体験版',
-  applySchooling: 'スクーリングの申込',
-  submitSchoolingWork: 'スクーリングの課題・最終試験の提出',
-  reportAbsence: 'スクーリングの欠席届',
-} as const
-export type ProcedureKind = keyof typeof procedureKindLabels
-
-export const procedureStatusLabels = { pending: 'まだ', done: '済み' } as const
-export type ProcedureStatus = keyof typeof procedureStatusLabels
-
-/** 手続き（仕様書 2.3 procedure）。日付は決めず、済むまで表示し続ける */
-export interface Procedure {
-  id: string
-  /** 体験版のように科目に関係ないものは null */
-  subjectCode: string | null
-  kind: ProcedureKind
-  status: ProcedureStatus
-  /** いつから並ぶか */
-  availableFrom: DateString
-  /** 締切（この日まで）。欠席届のように、決まった締切がないものは null */
-  deadline: DateString | null
-  doneDate: DateString | null
-  related: RelatedRecord | null
-}
-
 // ---- リポート ----
 
 export const reportTypeLabels = { basic: '基本', advanced: '応用' } as const

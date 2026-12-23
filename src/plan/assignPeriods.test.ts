@@ -173,6 +173,16 @@ describe('組み直し', () => {
     }
   })
 
+  test('締切のあとに出したリポートは、次の期から使う', () => {
+    const submit = (submittedDate: DateString) =>
+      updateReport(setUp(1), 'ZD01:basic', { status: 'awaitingResult', submittedDate })
+    expect(periodOf(assignPeriods(submit('2026-12-08'), today))).toBe(february)
+    expect(periodOf(assignPeriods(submit('2026-12-09'), today))).toBe(april)
+    // 申込期間が始まっても、間に合わなかった期には残さない
+    const late = setExamPeriod(submit('2026-12-09'), 'ZD01', february)
+    expect(buildStudyPlan(late, '2027-01-15').problems[0].message).toContain('リポート締切を過ぎている')
+  })
+
   test('不合格や欠席を入れたら、次の期に入れ直す。前の結果は残す', () => {
     const planned = assignPeriods(passBasic(setUp(1)), today)
     const failed = assignPeriods(setExamResult(planned, 'ZD01', 'failed'), '2027-03-03')
