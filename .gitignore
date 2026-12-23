@@ -8,6 +8,7 @@ data/private/
 .env
 .env.*
 !.env.example
+!.env.nologin
 
 # 自動で作られるもの
 node_modules/
