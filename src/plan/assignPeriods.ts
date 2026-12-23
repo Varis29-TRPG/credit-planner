@@ -9,7 +9,7 @@ import { hasSubmittedAll } from '../domain/reports.ts'
 import type { Priority } from '../domain/settings.ts'
 import { isFinishedSubject, planExamPeriod, tasksOfSubject } from '../domain/subjectEdit.ts'
 import { schedule } from './schedule.ts'
-import { findDeadlines, planSubject, type PlanItem } from './studyPlan.ts'
+import { findDeadlines, planSubject, planWork, type PlanItem } from './studyPlan.ts'
 
 type Deadlines = Map<PeriodId, PeriodDeadlines>
 
@@ -111,10 +111,8 @@ export function assignPeriods(data: PlannerData, today: DateString): PlannerData
     ...data,
     subjects: data.subjects.map((s) => (targetCodes.has(s.code) ? clearPeriod(s) : s)),
   }
-  let items = working.subjects.flatMap((subject) =>
-    subject.plannedPeriod && !isFinishedSubject(subject)
-      ? planSubject(working, subject, deadlines.get(subject.plannedPeriod), today).items
-      : [],
+  let items = working.subjects.flatMap(
+    (subject) => planWork(working, subject, deadlines, today)?.items ?? [],
   )
   /** 本当の締切までなら動かさない科目（いま計画している期にそのまま残る科目） */
   const lenient = new Set<string>()

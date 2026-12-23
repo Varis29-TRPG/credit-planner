@@ -36,16 +36,19 @@ function upgrade(value: unknown): unknown {
   }
   // 版6には、勉強できない日がなかった
   if (data.version === 6) data = { ...data, version: 7, blockedDays: [] }
+  // 版7には、スクーリングがなかった
+  if (data.version === 7) data = { ...data, version: 8, schoolings: [] }
   return data
 }
 
 function isPlannerData(value: unknown): value is PlannerData {
   if (typeof value !== 'object' || value === null) return false
   const data = value as Partial<PlannerData>
-  const { subjects, reports, exams, tasks, blockedDays, syllabus, calendarEvents } = data
-  const lists = [subjects, reports, exams, tasks, blockedDays, syllabus, calendarEvents]
+  const { subjects, reports, exams, schoolings, tasks } = data
+  const { blockedDays, syllabus, calendarEvents } = data
+  const lists = [subjects, reports, exams, schoolings, tasks, blockedDays, syllabus, calendarEvents]
   const hasRest = data.enrollment !== undefined && typeof data.settings === 'object'
-  return data.version === 7 && hasRest && lists.every(Array.isArray)
+  return data.version === 8 && hasRest && lists.every(Array.isArray)
 }
 
 /** ブラウザの中に保存する */

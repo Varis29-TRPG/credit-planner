@@ -9,7 +9,9 @@ import { daysBetween, type DateString } from '../domain/date.ts'
 import type { PeriodId } from '../domain/period.ts'
 import type { PlannerData } from '../domain/plannerData.ts'
 import { isFinishedSubject } from '../domain/subjectEdit.ts'
+import { findActiveSchooling, periodOfSchooling } from '../domain/schoolings.ts'
 import { isExamApplied } from './procedures.ts'
+import { findSchoolingApplications } from './schoolingPlan.ts'
 
 export interface NearestDeadline {
   period: PeriodId
@@ -32,6 +34,34 @@ function isAllApplied(data: PlannerData, period: PeriodId): boolean {
     .filter((subject) => subject.plannedPeriod === period && !isFinishedSubject(subject))
     .map((subject) => isExamApplied(data, subject))
   return applied.length > 0 && applied.every((isApplied) => isApplied !== false)
+}
+
+/** 登録したスクーリングの、申込と受講日 */
+function findSchoolingDates(data: PlannerData, today: DateString): NearestDeadline[] {
+  return data.subjects.flatMap((subject): NearestDeadline[] => {
+    const schooling = findActiveSchooling(data, subject.code)
+    const period = schooling && periodOfSchooling(schooling)
+    if (!period || isFinishedSubject(subject)) return []
+    const at = (label: string, date: DateString, tentative = false): NearestDeadline => ({
+      period,
+      label,
+      date,
+      daysLeft: daysBetween(today, date),
+      tentative,
+    })
+    if (schooling.status === 'notApplied') {
+      const application = findSchoolingApplications(data, period, today).find(
+        ({ end }) => end >= today,
+      )
+      if (!application) return []
+      return application.start <= today
+        ? [at('スクーリング申込の終わり', application.end, application.tentative)]
+        : [at('スクーリング申込開始', application.start, application.tentative)]
+    }
+    const next =
+      schooling.type === 'inet' ? undefined : schooling.classDates.find((date) => date >= today)
+    return next ? [at('スクーリング受講日', next)] : []
+  })
 }
 
 export function findNearestDeadline(data: PlannerData, today: DateString): NearestDeadline | null {
@@ -59,5 +89,9 @@ export function findNearestDeadline(data: PlannerData, today: DateString): Neare
         ]
       }),
     )
-  return candidates.toSorted((a, b) => a.date.localeCompare(b.date))[0] ?? null
+  return (
+    [...candidates, ...findSchoolingDates(data, today)].toSorted((a, b) =>
+      a.date.localeCompare(b.date),
+    )[0] ?? null
+  )
 }

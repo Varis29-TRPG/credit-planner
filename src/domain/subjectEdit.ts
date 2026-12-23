@@ -2,6 +2,7 @@
 import type { DateString } from './date.ts'
 import type { PeriodId } from './period.ts'
 import type { PlannerData } from './plannerData.ts'
+import { isActiveSchooling } from './schoolings.ts'
 import { addRewriteTasks, isRewriteTask } from './rewriteTasks.ts'
 import type { Exam, Report, StudyTask, StudyTaskStatus, Subject, SubjectStatus } from './records.ts'
 import { decideSubjectStatus } from './subjectStatus.ts'
@@ -13,6 +14,10 @@ export const isFinishedSubject = ({ status }: Subject) =>
 
 export const tasksOfSubject = (data: PlannerData, code: string): StudyTask[] =>
   data.tasks.filter((task) => task.subjectCode === code).sort((a, b) => a.order - b.order)
+
+/** 科目修得試験を受ける作業か（iNetスクーリングの試験とは分ける） */
+const isCreditExamTask = (task: StudyTask, code: string) =>
+  task.subjectCode === code && task.kind === 'takeExam' && task.related?.kind !== 'schooling'
 
 /** 期が分からない試験の結果は、科目ごとに1件だけ持つ */
 export const undatedExamId = (code: string) => `${code}:gradePage`
@@ -57,7 +62,8 @@ const mapSubject = (data: PlannerData, code: string, change: (subject: Subject) 
 })
 
 /** 記録に合わせて状態を決め直す。自分で決めた状態は変えない */
-function refreshStatus(data: PlannerData, code: string): PlannerData {
+export function refreshStatus(data: PlannerData, code: string): PlannerData {
+  const schoolings = data.schoolings.filter((schooling) => schooling.subjectCode === code)
   return mapSubject(data, code, (subject) => {
     if (subject.statusFixed) return subject
     const status = decideSubjectStatus({
@@ -66,10 +72,11 @@ function refreshStatus(data: PlannerData, code: string): PlannerData {
       grade: subject.grade,
       reports: data.reports.filter((report) => report.subjectCode === code),
       hasPassedExam: findExamResult(data, code) === 'passed',
-      // スクーリングの記録は、まだ保存していない（フェーズ3で足す）
-      hasPassedSchooling: false,
+      hasPassedSchooling: schoolings.some(({ status }) => status === 'passed'),
       hasStartedTask: data.tasks.some((t) => t.subjectCode === code && t.status !== 'notStarted'),
-      hasAppliedSchooling: false,
+      hasAppliedSchooling: schoolings.some(
+        (schooling) => isActiveSchooling(schooling) && schooling.status !== 'notApplied',
+      ),
     })
     return { ...subject, status }
   })
@@ -140,7 +147,7 @@ export function planExamPeriod(
     {
       ...next,
       tasks: data.tasks.map((task) =>
-        task.subjectCode === code && task.kind === 'takeExam'
+        isCreditExamTask(task, code)
           ? { ...task, related: id ? { kind: 'exam', id } : null }
           : task,
       ),
@@ -213,7 +220,7 @@ export function setExamResult(
     exams.push({ id, subjectCode: code, kind: 'creditExam', period, status: result ?? 'planned' })
   }
   const tasks = data.tasks.map((task) =>
-    task.subjectCode === code && task.kind === 'takeExam'
+    isCreditExamTask(task, code)
       ? changeTaskStatus(task, result === 'passed' ? 'done' : 'notStarted', null)
       : task,
   )
@@ -243,7 +250,7 @@ export function takeExamSnapshot(data: PlannerData, code: string): ExamSnapshot 
     periodFixed: subject.periodFixed,
     examStatus: data.exams.find(({ id }) => id === currentExamId(data, code))?.status ?? null,
     taskStatus:
-      data.tasks.find((t) => t.subjectCode === code && t.kind === 'takeExam')?.status ??
+      data.tasks.find((task) => isCreditExamTask(task, code))?.status ??
       'notStarted',
   }
 }
@@ -261,7 +268,7 @@ export function undoExamResult(data: PlannerData, snapshot: ExamSnapshot): Plann
     {
       ...mapSubject(next, code, (subject) => ({ ...subject, periodFixed })),
       tasks: next.tasks.map((task) =>
-        task.subjectCode === code && task.kind === 'takeExam'
+        isCreditExamTask(task, code)
           ? changeTaskStatus(task, taskStatus, null)
           : task,
       ),

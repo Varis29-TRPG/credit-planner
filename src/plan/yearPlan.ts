@@ -1,9 +1,12 @@
 /** 年度ごとの、試験期の割り振りと単位の見込み（仕様書 S-04） */
-import type { PeriodDeadlines } from '../calendar/deadlines.ts'
-import type { DateString } from '../domain/date.ts'
+import { groupByInetTerm, type PeriodDeadlines } from '../calendar/deadlines.ts'
+import { withTentativeEvents } from '../calendar/tentative.ts'
+import { toDateString, type DateString } from '../domain/date.ts'
+import { firstDayOfExamMonth } from '../domain/examPeriodChoice.ts'
 import { createPeriod, examPeriodLabels, fiscalYearOfPeriod, type PeriodId } from '../domain/period.ts'
 import type { PlannerData } from '../domain/plannerData.ts'
-import type { Exam, Subject } from '../domain/records.ts'
+import type { Exam, Schooling, Subject } from '../domain/records.ts'
+import { findActiveSchooling, periodOfSchooling } from '../domain/schoolings.ts'
 import { isFinishedSubject } from '../domain/subjectEdit.ts'
 import { summarizeCredits, totalCredits } from '../domain/subjectSummary.ts'
 import { findDeadlines } from './studyPlan.ts'
@@ -20,14 +23,25 @@ export interface PeriodPlan {
   entries: PeriodEntry[]
   /** この期に受ける科目の単位の合計（不合格・欠席だった科目は除く） */
   credits: number
+  /** 試験が始まる日。分からなければ、試験がある月の1日 */
+  date: DateString
   isOver: boolean
+}
+
+export interface SchoolingEntry {
+  subject: Subject
+  schooling: Schooling
+  /** 受講日の1日目か、iNetの試験が始まる日。日程の順に並べるのに使う */
+  date: DateString
 }
 
 export interface YearPlan {
   periods: PeriodPlan[]
+  /** これから受けるスクーリング（日程の順） */
+  schoolings: SchoolingEntry[]
   /** 今までに、この年度に修得した単位 */
   earned: number
-  /** これから、この年度の試験で取る予定の単位 */
+  /** これから、この年度の試験とスクーリングで取る予定の単位 */
   planned: number
   /** 目標単位。決めていなければ null */
   target: number | null
@@ -42,6 +56,24 @@ function findEntries(data: PlannerData, period: PeriodId): PeriodEntry[] {
     const isPlanned = subject.plannedPeriod === period && !isFinishedSubject(subject)
     return isPlanned ? [{ subject, result: null }] : []
   })
+}
+
+function findSchoolings(data: PlannerData, fiscalYear: number, today: DateString): SchoolingEntry[] {
+  const terms = groupByInetTerm(withTentativeEvents(data.calendarEvents, today))
+  return data.subjects
+    .flatMap((subject): SchoolingEntry[] => {
+      const schooling = findActiveSchooling(data, subject.code)
+      const period = schooling && periodOfSchooling(schooling)
+      if (!period || isFinishedSubject(subject)) return []
+      if (fiscalYearOfPeriod(period) !== fiscalYear) return []
+      const date =
+        schooling.type === 'inet'
+          ? terms.find((term) => term.period === period)?.events.inetExam?.start
+          : schooling.classDates[0]
+      // 日程が分からないときは、年度の終わりに並べる
+      return [{ subject, schooling, date: date ?? toDateString(`${fiscalYear + 1}-03-31`) }]
+    })
+    .toSorted((a, b) => a.date.localeCompare(b.date))
 }
 
 export function buildYearPlan(data: PlannerData, fiscalYear: number, today: DateString): YearPlan {
@@ -60,6 +92,7 @@ export function buildYearPlan(data: PlannerData, fiscalYear: number, today: Date
           .filter(({ result }) => result === null || result === 'passed')
           .map(({ subject }) => subject),
       ),
+      date: group?.events.examPeriod?.start ?? firstDayOfExamMonth(period),
       isOver: examEnd !== undefined && examEnd < today,
     }
   })
@@ -69,10 +102,12 @@ export function buildYearPlan(data: PlannerData, fiscalYear: number, today: Date
       subject.plannedPeriod !== null &&
       fiscalYearOfPeriod(subject.plannedPeriod) === fiscalYear,
   )
+  const schoolings = findSchoolings(data, fiscalYear, today)
   return {
     periods,
+    schoolings,
     earned: summarizeCredits(data.subjects, data, fiscalYear).earnedThisYear,
-    planned: totalCredits(upcoming),
+    planned: totalCredits([...upcoming, ...schoolings.map(({ subject }) => subject)]),
     target: data.settings.targetCredits[fiscalYear] ?? null,
   }
 }

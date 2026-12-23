@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { fiscalYearOf, todayInJapan, type DateString } from '../domain/date.ts'
 import { formatPeriodId } from '../domain/period.ts'
 import type { PlannerData } from '../domain/plannerData.ts'
-import { examStatusLabels } from '../domain/records.ts'
+import { examStatusLabels, schoolingStatusLabels } from '../domain/records.ts'
 import { maxExamsPerPeriod } from '../domain/settings.ts'
 import { findUnknownCompletions } from '../domain/subjectSummary.ts'
 import {
@@ -18,6 +18,7 @@ import { BlockedDaySection } from './BlockedDaySection.tsx'
 import { ExamPeriodSelect } from './ExamPeriodSelect.tsx'
 import { formatRange } from './eventText.ts'
 import { TextField } from './fields.tsx'
+import { describeSchooling } from './schoolingText.ts'
 import { UnplacedSubjects } from './UnplacedSubjects.tsx'
 
 interface Props {
@@ -66,7 +67,29 @@ export function YearPlanScreen({ data, onChange, onSelect }: Props) {
           {past.map(renderPeriod)}
         </details>
       )}
-      {plan.periods.filter((period) => !period.isOver).map(renderPeriod)}
+      {[
+        ...plan.periods
+          .filter((period) => !period.isOver)
+          .map((period) => ({ date: period.date, node: renderPeriod(period) })),
+        ...plan.schoolings.map(({ subject, schooling, date }) => ({
+          date,
+          node: (
+            <div key={schooling.id} className="card period">
+              <h3>スクーリング</h3>
+              <p>
+                <button type="button" className="link" onClick={() => onSelect(subject.code)}>
+                  {subject.name ?? subject.shortName}
+                </button>
+                （{subject.credits}単位）{' '}
+                <span className="tag">{schoolingStatusLabels[schooling.status]}</span>
+              </p>
+              <p className="note">{describeSchooling(schooling)}</p>
+            </div>
+          ),
+        })),
+      ]
+        .toSorted((a, b) => a.date.localeCompare(b.date))
+        .map(({ node }) => node)}
       <BlockedDaySection data={data} onChange={onChange} />
     </section>
   )

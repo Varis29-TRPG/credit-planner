@@ -7,6 +7,7 @@ import {
   gradeLabels,
   reportStatusLabels,
   reportTypeLabels,
+  schoolingStatusLabels,
   subjectStatusLabels,
   submitMethodLabels,
   type Report,
@@ -23,9 +24,9 @@ import {
   updateReport,
   updateSubject,
 } from '../domain/subjectEdit.ts'
+import { findActiveSchooling } from '../domain/schoolings.ts'
 import { isCompletedIn } from '../domain/subjectSummary.ts'
 import {
-  availableRouteLabels,
   creditLabels,
   type Credits,
   reportFormatLabels,
@@ -34,10 +35,12 @@ import {
 } from '../domain/university.ts'
 import { isExamApplied, setExamApplied } from '../plan/procedures.ts'
 import { findWarnings } from '../plan/warnings.ts'
+import { removeSchooling, schoolingRoutesOf } from '../schooling/registerSchooling.ts'
 import { applySyllabus, findSyllabusEntry } from '../syllabus/studyTasks.ts'
 import { ArrivalFields, DateField, SelectField, TextField } from './fields.tsx'
 import { ExamPeriodSection } from './ExamPeriodSection.tsx'
 import { ProcedureList } from './ProcedureList.tsx'
+import { describeSchooling } from './schoolingText.ts'
 import { TaskList } from './TaskList.tsx'
 import { WarningList } from './WarningList.tsx'
 
@@ -46,11 +49,14 @@ interface Props {
   subject: Subject
   onChange: (data: PlannerData) => void
   onBack: () => void
+  /** スクーリングの登録画面を開く */
+  onOpenSchooling: () => void
 }
 
-type SectionProps = Omit<Props, 'onBack'>
+type SectionProps = Omit<Props, 'onBack' | 'onOpenSchooling'>
 
-export function SubjectDetailScreen({ data, subject, onChange, onBack }: Props) {
+export function SubjectDetailScreen(allProps: Props) {
+  const { data, subject, onChange, onBack, onOpenSchooling } = allProps
   const entry = findSyllabusEntry(data, subject.code)
   const props = { data, subject, onChange }
   const warnings = findWarnings(data, todayInJapan()).filter(
@@ -64,7 +70,7 @@ export function SubjectDetailScreen({ data, subject, onChange, onBack }: Props) 
       <h2>{subject.name ?? subject.shortName}</h2>
       <WarningList warnings={warnings} />
       <BasicInfo {...props} entry={entry} />
-      {!isFinishedSubject(subject) && <RouteSection {...props} entry={entry} />}
+      {!isFinishedSubject(subject) && <RouteSection {...props} entry={entry} onOpenSchooling={onOpenSchooling} />}
       <ResultSection {...props} />
       <TaskList {...props} />
       <ProcedureList data={data} onChange={onChange} subjectCode={subject.code} />
@@ -129,18 +135,46 @@ function BasicInfo({ data, subject, onChange, entry }: SectionProps & { entry?: 
   )
 }
 
-function RouteSection({ data, subject, onChange, entry }: SectionProps & { entry?: SyllabusEntry }) {
-  const schoolings = entry?.routes.filter((route) => route !== 'reportAndExam') ?? []
-  const choose = (isFixed: boolean) =>
+interface RouteSectionProps extends SectionProps {
+  entry?: SyllabusEntry
+  onOpenSchooling: () => void
+}
+
+function RouteSection({ data, subject, onChange, entry, onOpenSchooling }: RouteSectionProps) {
+  const schooling = findActiveSchooling(data, subject.code)
+  const canTakeSchooling = schoolingRoutesOf(entry).length > 0
+  const choose = (isFixed: boolean) => {
+    // 取り方をアプリに任せるなら、自分で決めた試験期も外す
+    const base = isFixed ? data : setExamPeriod(data, subject.code, null)
     onChange(
       applySyllabus(
-        // 取り方をアプリに任せるなら、自分で決めた試験期も外す
-        updateSubject(isFixed ? data : setExamPeriod(data, subject.code, null), subject.code, {
+        updateSubject(base, subject.code, {
           route: isFixed ? 'reportAndExam' : 'undecided',
           routeFixed: isFixed,
         }),
       ),
     )
+  }
+  if (schooling) {
+    return (
+      <>
+        <h3>取り方：スクーリング</h3>
+        <p>
+          {describeSchooling(schooling)}{' '}
+          <span className="tag">{schoolingStatusLabels[schooling.status]}</span>
+        </p>
+        <div className="row">
+          <button type="button" onClick={onOpenSchooling}>
+            日程や申込の状況を直す
+          </button>
+          <button type="button" onClick={() => onChange(removeSchooling(data, subject.code))}>
+            登録を取り消す
+          </button>
+        </div>
+        <p className="note">取り消すと、アプリが試験で取る計画に戻します。</p>
+      </>
+    )
+  }
   return (
     <>
       <h3>取り方</h3>
@@ -157,13 +191,12 @@ function RouteSection({ data, subject, onChange, entry }: SectionProps & { entry
           />
           リポートと試験で取る
         </label>
+        {canTakeSchooling && (
+          <button type="button" onClick={onOpenSchooling}>
+            スクーリングで取る
+          </button>
+        )}
       </div>
-      {schoolings.length > 0 && (
-        <p className="note">
-          スクーリング（{schoolings.map((route) => availableRouteLabels[route]).join('・')}
-          ）でも取れる科目です。アプリでの登録は、これから作るスクーリングの画面でできるようになります。
-        </p>
-      )}
       <ExamPeriodSection data={data} subject={subject} onChange={onChange} />
     </>
   )
@@ -176,9 +209,16 @@ const examResultLabels = {
 }
 
 function ResultSection({ data, subject, onChange }: SectionProps) {
-  const reports = data.reports.filter((report) => report.subjectCode === subject.code)
+  const hasSchooling = findActiveSchooling(data, subject.code) !== undefined
+  const reports = data.reports.filter((report) => {
+    if (report.subjectCode !== subject.code) return false
+    // スクーリングで取るなら、4単位科目の基本リポートのほかは出さなくてよい
+    const isNeeded = !hasSchooling || (subject.credits === 4 && report.type === 'basic')
+    return isNeeded || report.status !== 'notSubmitted'
+  })
   const pastExams = findPastExams(data, subject.code)
   const isApplied = isExamApplied(data, subject)
+  if (hasSchooling && reports.length === 0 && pastExams.length === 0) return null
   return (
     <>
       <h3>リポートと試験の状況</h3>
@@ -199,15 +239,17 @@ function ResultSection({ data, subject, onChange }: SectionProps) {
           試験に申し込んだ（{subject.plannedPeriod && formatPeriodId(subject.plannedPeriod)}）
         </label>
       )}
-      <div className="fields">
-        <SelectField
-          label={`試験の結果${subject.plannedPeriod ? `（${formatPeriodId(subject.plannedPeriod)}）` : ''}`}
-          labels={examResultLabels}
-          value={findCurrentExamResult(data, subject.code)}
-          emptyLabel="まだない"
-          onChange={(result) => onChange(setExamResult(data, subject.code, result))}
-        />
-      </div>
+      {!hasSchooling && (
+        <div className="fields">
+          <SelectField
+            label={`試験の結果${subject.plannedPeriod ? `（${formatPeriodId(subject.plannedPeriod)}）` : ''}`}
+            labels={examResultLabels}
+            value={findCurrentExamResult(data, subject.code)}
+            emptyLabel="まだない"
+            onChange={(result) => onChange(setExamResult(data, subject.code, result))}
+          />
+        </div>
+      )}
       {pastExams.map((exam) => (
         <p key={exam.id} className="note">
           前の試験：{exam.period ? formatPeriodId(exam.period) : '時期は不明'}{' '}

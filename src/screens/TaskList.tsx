@@ -118,8 +118,8 @@ function TaskRow({ task, plannedDate, onStatusChange, onCompleteUpTo }: TaskRowP
           value={task.status}
           onChange={(status) => status && onStatusChange(status)}
         />
-        {/* 試験は結果が別に出るので、まとめて完了にはしない */}
-        {task.status !== 'done' && task.kind !== 'takeExam' && (
+        {/* 試験とスクーリングは日付が決まっているので、まとめて完了にはしない */}
+        {task.status !== 'done' && task.kind !== 'takeExam' && task.kind !== 'attendSchooling' && (
           <button type="button" className="small" onClick={onCompleteUpTo}>
             ここまで完了
           </button>

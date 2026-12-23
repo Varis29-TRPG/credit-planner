@@ -3,12 +3,14 @@ import { groupByExamPeriod, type PeriodDeadlines } from '../calendar/deadlines.t
 import { withTentativeEvents } from '../calendar/tentative.ts'
 import { firstStudyDay, isBlocked } from '../domain/blockedDays.ts'
 import { addDays, type DateString } from '../domain/date.ts'
-import { formatPeriodId } from '../domain/period.ts'
+import { formatPeriodId, type PeriodId } from '../domain/period.ts'
 import type { PlannerData } from '../domain/plannerData.ts'
 import type { StudyTask, Subject } from '../domain/records.ts'
 import { hasSubmittedAll } from '../domain/reports.ts'
+import { findActiveSchooling } from '../domain/schoolings.ts'
 import { isFinishedSubject, tasksOfSubject } from '../domain/subjectEdit.ts'
 import { schedule, type ScheduleItem } from './schedule.ts'
+import { planSchooling } from './schoolingPlan.ts'
 
 export interface TodayTask {
   task: StudyTask
@@ -52,10 +54,15 @@ export interface PlanItem extends ScheduleItem {
   limit: DateString
 }
 
-interface SubjectPlan {
+export interface SubjectPlan {
   items: PlanItem[]
-  examDate: { task: StudyTask; date: DateString } | null
+  /** 日付が決まっている作業（試験、スクーリングの受講） */
+  fixedDates: { task: StudyTask; date: DateString }[]
   problem: string | null
+  /** 何に向けた計画か。例：2027年2月期（2026年度） */
+  label: string
+  /** 仮の日程で計画しているか */
+  isTentative: boolean
 }
 
 /** 計画している試験期の締切に合わせて、1科目分の作業の目標日を決める */
@@ -67,12 +74,15 @@ export function planSubject(
 ): SubjectPlan {
   const name = subject.name ?? subject.shortName
   const period = subject.plannedPeriod ? formatPeriodId(subject.plannedPeriod) : ''
-  const fail = (reason: string): SubjectPlan => ({
-    items: [],
-    examDate: null,
-    problem: `${name}：${reason}`,
-  })
   const { reportDeadline, examPeriod } = deadlines?.events ?? {}
+  const plan: SubjectPlan = {
+    items: [],
+    fixedDates: [],
+    problem: null,
+    label: period,
+    isTentative: Boolean(reportDeadline?.tentative || examPeriod?.tentative),
+  }
+  const fail = (reason: string): SubjectPlan => ({ ...plan, problem: `${name}：${reason}` })
   if (!reportDeadline || !examPeriod) {
     return fail(`${period}の締切が分からないため、計画できません`)
   }
@@ -93,16 +103,17 @@ export function planSubject(
   if (examPeriod.end < today) {
     // 試験が終わったら、残っていた作業はもう計画しない。受けたかどうか分からなければ聞く
     const isTaken = !examTask || examTask.status === 'done'
-    const problem = isTaken
-      ? null
-      : `${name}：${period}の試験期間が終わりました。受けたら結果を入れ、受けられなかったら受ける試験期を選び直してください`
-    return { items: [], examDate: null, problem }
+    return isTaken
+      ? plan
+      : fail(
+          `${period}の試験期間が終わりました。受けたら結果を入れ、受けられなかったら受ける試験期を選び直してください`,
+        )
   }
 
   const bufferedGoal = addDays(reportDeadline.end, -data.settings.bufferDays)
   const reportGoal = bufferedGoal >= today ? bufferedGoal : reportDeadline.end
   const dayBeforeExam = addDays(examPeriod.start, -1)
-  const items = open.map((task, index) => ({
+  plan.items = open.map((task, index) => ({
     id: task.id,
     subjectCode: subject.code,
     goal: index <= lastReport ? reportGoal : dayBeforeExam,
@@ -111,9 +122,9 @@ export function planSubject(
     weight: subject.credits / studyTasks.length,
   }))
 
-  if (!examTask || !isSubmitted) return { items, examDate: null, problem: null }
+  if (!examTask || !isSubmitted) return plan
   const isExamOpen = examTask.status !== 'done' || examTask.doneDate === today
-  if (!isExamOpen) return { items, examDate: null, problem: null }
+  if (!isExamOpen) return plan
   // 今日できなかった試験は、明日からの日を探す
   const earliest = later(
     examPeriod.start,
@@ -121,13 +132,23 @@ export function planSubject(
   )
   const date = firstStudyDay(data.blockedDays, earliest, examPeriod.end)
   if (date === null) {
-    return {
-      items,
-      examDate: null,
-      problem: `${name}：${period}の試験期間（${examPeriod.end}まで）に、試験を受けられる日が残っていません`,
-    }
+    return fail(`${period}の試験期間（${examPeriod.end}まで）に、試験を受けられる日が残っていません`)
   }
-  return { items, examDate: { task: examTask, date }, problem: null }
+  return { ...plan, fixedDates: [{ task: examTask, date }] }
+}
+
+/** 1科目分の計画。スクーリングを登録していればその日程に、そうでなければ受ける試験期に合わせる */
+export function planWork(
+  data: PlannerData,
+  subject: Subject,
+  deadlines: Map<PeriodId, PeriodDeadlines>,
+  today: DateString,
+): SubjectPlan | null {
+  if (isFinishedSubject(subject)) return null
+  const schooling = findActiveSchooling(data, subject.code)
+  if (schooling) return planSchooling(data, subject, schooling, today)
+  const period = subject.plannedPeriod
+  return period ? planSubject(data, subject, deadlines.get(period), today) : null
 }
 
 /** 試験期ごとの締切（仮のものを含む） */
@@ -150,21 +171,20 @@ export function buildStudyPlan(data: PlannerData, today: DateString): StudyPlan 
   const problems: PlanProblem[] = []
   const tentativePeriods = new Set<string>()
   const items: PlanItem[] = []
-  const examDates: { task: StudyTask; date: DateString }[] = []
+  const fixedDates: SubjectPlan['fixedDates'] = []
+  const labels = new Map<string, string>()
 
   for (const subject of data.subjects) {
-    if (!subject.plannedPeriod || isFinishedSubject(subject)) continue
-    const group = deadlines.get(subject.plannedPeriod)
-    const plan = planSubject(data, subject, group, today)
+    const plan = planWork(data, subject, deadlines, today)
+    if (!plan) continue
     if (plan.problem) {
       problems.push({ level: 'urgent', subjectCode: subject.code, message: plan.problem })
     }
     items.push(...plan.items)
-    if (plan.examDate) examDates.push(plan.examDate)
-    const usesTentative =
-      group?.events.reportDeadline?.tentative || group?.events.examPeriod?.tentative
-    if (usesTentative && (plan.items.length > 0 || plan.examDate)) {
-      tentativePeriods.add(formatPeriodId(subject.plannedPeriod))
+    fixedDates.push(...plan.fixedDates)
+    labels.set(subject.code, plan.label)
+    if (plan.isTentative && (plan.items.length > 0 || plan.fixedDates.length > 0)) {
+      tentativePeriods.add(plan.label)
     }
   }
 
@@ -185,44 +205,44 @@ export function buildStudyPlan(data: PlannerData, today: DateString): StudyPlan 
   const canStart = new Set(items.flatMap((item) => (item.availableFrom <= today ? [item.id] : [])))
   const nextId = [...plannedDates.keys()].find((id) => canStart.has(id))
   for (const { id } of items) if (isOpen(id) && isLeftForToday(id)) plannedDates.set(id, today)
-  for (const { task, date } of examDates) {
+  for (const { task, date } of fixedDates) {
     if (task.status !== 'done') plannedDates.set(task.id, date)
   }
 
   // 目標日より後ろになった作業があれば、科目ごとに1回だけ知らせる
   for (const subject of data.subjects) {
-    if (!subject.plannedPeriod) continue
+    const label = labels.get(subject.code)
+    if (label === undefined) continue
     const own = items.filter(({ subjectCode }) => subjectCode === subject.code)
     const isAfter = ({ id }: PlanItem, last: DateString) => {
       const date = plannedDates.get(id)
       return date !== undefined && date > last
     }
     const name = subject.name ?? subject.shortName
-    const period = formatPeriodId(subject.plannedPeriod)
     if (own.some((item) => isAfter(item, item.limit))) {
       problems.push({
         level: 'urgent',
         subjectCode: subject.code,
-        message: `${name}：今の進み方では、${period}に間に合いません`,
+        message: `${name}：今の進み方では、${label}に間に合いません`,
       })
     } else if (own.some((item) => isAfter(item, item.goal))) {
       problems.push({
         level: 'info',
         subjectCode: subject.code,
-        message: `${name}：${period}の締切には間に合いますが、余裕がなくなる見込みです`,
+        message: `${name}：${label}の締切には間に合いますが、余裕がなくなる見込みです`,
       })
     }
   }
 
-  const examIds = new Set(examDates.flatMap(({ task, date }) => (date === today ? [task.id] : [])))
+  const fixedIds = new Set(fixedDates.flatMap(({ task, date }) => (date === today ? [task.id] : [])))
   const isToday = (task: StudyTask) =>
-    todayIds.has(task.id) || examIds.has(task.id) || isHandledToday(task, today)
+    todayIds.has(task.id) || fixedIds.has(task.id) || isHandledToday(task, today)
   const goals = new Map(items.map(({ id, goal }) => [id, goal]))
   const todayTasks = data.subjects
     .flatMap((subject) => tasksOfSubject(data, subject.code).filter(isToday))
-    // 試験を一番上に、そのあとは目標日が早い順に並べる
+    // 日付が決まっているものを一番上に、そのあとは目標日が早い順に並べる
     .toSorted((a, b) => {
-      const key = (task: StudyTask) => (examIds.has(task.id) ? '' : (goals.get(task.id) ?? '9'))
+      const key = (task: StudyTask) => (fixedIds.has(task.id) ? '' : (goals.get(task.id) ?? '9'))
       return key(a).localeCompare(key(b))
     })
   const next = nextId === undefined ? undefined : tasks.get(nextId)

@@ -20,6 +20,7 @@ import {
 } from '../domain/records.ts'
 import { subjectCategoryLabels } from '../domain/university.ts'
 import { createReport, reportId, requiredReportTypes } from '../domain/reports.ts'
+import { isActiveSchooling } from '../domain/schoolings.ts'
 import { findExamResult, undatedExamId, type ExamResult } from '../domain/subjectEdit.ts'
 import { decideSubjectStatus } from '../domain/subjectStatus.ts'
 import { normalizeText } from '../domain/text.ts'
@@ -290,8 +291,12 @@ export function applyImport(
       ),
       hasPassedSchooling: [record.liveSchooling, record.inetSchooling].includes('passed'),
       hasStartedTask: data.tasks.some((t) => t.subjectCode === code && t.status !== 'notStarted'),
-      // スクーリングの記録は、まだ保存していない（フェーズ3で足す）
-      hasAppliedSchooling: false,
+      hasAppliedSchooling: data.schoolings.some(
+        (schooling) =>
+          schooling.subjectCode === code &&
+          isActiveSchooling(schooling) &&
+          schooling.status !== 'notApplied',
+      ),
     })
   }
   return applySyllabus({
@@ -300,6 +305,7 @@ export function applyImport(
     reports: [...reports.values()],
     exams: [...exams.values()],
     tasks: data.tasks.filter((task) => !removed.has(task.subjectCode)),
+    schoolings: data.schoolings.filter((schooling) => !removed.has(schooling.subjectCode)),
   })
 }
 

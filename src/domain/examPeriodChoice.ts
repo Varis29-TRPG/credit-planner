@@ -24,7 +24,7 @@ export interface ExamPeriodChoice {
 const resultDays = 60
 
 /** 試験がある月の1日。締切がまだ分からない期を比べるのに使う */
-function firstDayOfExamMonth(period: PeriodId): DateString {
+export function firstDayOfExamMonth(period: PeriodId): DateString {
   const [, fiscalYear, label] = period.split(':')
   const month = Number.parseInt(label, 10)
   const year = Number(fiscalYear) + (month <= 3 ? 1 : 0)

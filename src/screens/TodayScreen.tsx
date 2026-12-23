@@ -19,9 +19,10 @@ interface Props {
   data: PlannerData
   onChange: (data: PlannerData) => void
   onSelect: (code: string) => void
+  onOpenSchooling: () => void
 }
 
-export function TodayScreen({ data, onChange, onSelect }: Props) {
+export function TodayScreen({ data, onChange, onSelect, onOpenSchooling }: Props) {
   const [showsNext, setShowsNext] = useState(false)
   const today = todayInJapan()
   const fiscalYear = fiscalYearOf(today)
@@ -77,6 +78,11 @@ export function TodayScreen({ data, onChange, onSelect }: Props) {
           {plan.tentativePeriods.join('、')}
           は、締切がまだ発表されていないので、前の年から推定した仮の日付で計画しています。
         </p>
+      )}
+      {data.subjects.length > 0 && (
+        <button type="button" onClick={onOpenSchooling}>
+          スクーリングを登録する
+        </button>
       )}
       {data.subjects.length > 0 && (
         <p>
@@ -149,15 +155,18 @@ function TaskCard(props: TaskCardProps) {
           <button type="button" className="primary" onClick={onDone}>
             完了
           </button>
-          {/* 試験には「途中まで」がない */}
-          {task.kind !== 'takeExam' && (
+          {/* 試験とスクーリングには「途中まで」がない */}
+          {task.kind !== 'takeExam' && task.kind !== 'attendSchooling' && (
             <button type="button" onClick={() => onPostpone(true)}>
               途中まで
             </button>
           )}
-          <button type="button" onClick={() => onPostpone(false)}>
-            できなかった
-          </button>
+          {/* 受講日は動かせないので、次の日に回さない */}
+          {task.kind !== 'attendSchooling' && (
+            <button type="button" onClick={() => onPostpone(false)}>
+              できなかった
+            </button>
+          )}
         </div>
       )}
     </li>

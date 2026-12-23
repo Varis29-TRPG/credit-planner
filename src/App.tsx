@@ -8,6 +8,7 @@ import { assignPeriods, findPeriodChanges, type PeriodChange } from './plan/assi
 import { DeadlineScreen, type ImportState } from './screens/DeadlineScreen.tsx'
 import { ImportScreen } from './screens/ImportScreen.tsx'
 import { PlanChanges } from './screens/PlanChanges.tsx'
+import { SchoolingScreen } from './screens/SchoolingScreen.tsx'
 import { SubjectDetailScreen } from './screens/SubjectDetailScreen.tsx'
 import { SubjectListScreen } from './screens/SubjectListScreen.tsx'
 import { TodayScreen } from './screens/TodayScreen.tsx'
@@ -31,6 +32,8 @@ function App() {
   const [error, setError] = useState<string | null>(null)
   const [screen, setScreen] = useState<Screen>('today')
   const [selectedCode, setSelectedCode] = useState<string | null>(null)
+  /** スクーリングの登録画面を開いているか。code は最初に選んでおく科目 */
+  const [schoolingForm, setSchoolingForm] = useState<{ code: string | null } | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [planChanges, setPlanChanges] = useState<PeriodChange[]>([])
   const [importState, setImportState] = useState<ImportState>({ isRunning: false, error: null })
@@ -83,6 +86,7 @@ function App() {
   const openScreen = (next: Screen, code: string | null = null) => {
     setScreen(next)
     setSelectedCode(code)
+    setSchoolingForm(null)
     window.scrollTo(0, 0)
   }
   const selected = data?.subjects.find((subject) => subject.code === selectedCode)
@@ -116,27 +120,40 @@ function App() {
             </p>
           )}
           <PlanChanges changes={planChanges} onClose={() => setPlanChanges([])} />
-          {screen === 'today' && (
+          {schoolingForm && (
+            <SchoolingScreen
+              data={data}
+              initialCode={schoolingForm.code}
+              onSave={(next, code) => {
+                saveChange(next)
+                openScreen('subjects', code)
+              }}
+              onClose={() => setSchoolingForm(null)}
+            />
+          )}
+          {!schoolingForm && screen === 'today' && (
             <TodayScreen
               data={data}
               onChange={saveChange}
               onSelect={(code) => openScreen('subjects', code)}
+              onOpenSchooling={() => setSchoolingForm({ code: null })}
             />
           )}
-          {screen === 'subjects' && !selected && (
+          {!schoolingForm && screen === 'subjects' && !selected && (
             <SubjectListScreen
               data={data}
               onSelect={(code) => openScreen('subjects', code)}
               onChange={saveChange}
             />
           )}
-          {screen === 'subjects' && selected && (
+          {!schoolingForm && screen === 'subjects' && selected && (
             <SubjectDetailScreen
               key={selected.code}
               data={data}
               subject={selected}
               onChange={saveChange}
               onBack={() => openScreen('subjects')}
+              onOpenSchooling={() => setSchoolingForm({ code: selected.code })}
             />
           )}
           {screen === 'plan' && (

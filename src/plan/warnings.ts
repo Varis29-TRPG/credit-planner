@@ -7,6 +7,7 @@ import { formatPeriodId } from '../domain/period.ts'
 import type { PlannerData } from '../domain/plannerData.ts'
 import { reportTypeLabels, type Subject } from '../domain/records.ts'
 import { requiredReportTypes } from '../domain/reports.ts'
+import { findActiveSchooling } from '../domain/schoolings.ts'
 import { isFinishedSubject } from '../domain/subjectEdit.ts'
 import { findUnplacedSubjects } from './assignPeriods.ts'
 import { daysLeftOf, findProcedures } from './procedures.ts'
@@ -61,6 +62,8 @@ function findNearExpiry(data: PlannerData, today: DateString): Warning[] {
       .sort()[0]
     // もう割り振れない科目は、「計画に入れられない科目」で知らせている
     if (!expiry || isFinishedSubject(subject) || unplaced.has(subject.code)) return []
+    // スクーリングで取る科目は、試験を受けない
+    if (findActiveSchooling(data, subject.code)) return []
     const choices = listExamPeriodChoices(data, subject, today)
     // 期限より前の期かどうかは、期限以外の理由も含めた「受けられないおそれ」で判断する
     const chances = choices.filter(({ problems }) => problems.length === 0)
