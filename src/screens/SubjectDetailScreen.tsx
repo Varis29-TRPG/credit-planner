@@ -19,6 +19,7 @@ import {
   setExamPeriod,
   setExamResult,
   setSubjectStatus,
+  undoExamResult,
   updateReport,
   updateSubject,
 } from '../domain/subjectEdit.ts'
@@ -210,7 +211,26 @@ function ResultSection({ data, subject, onChange }: SectionProps) {
       {pastExams.map((exam) => (
         <p key={exam.id} className="note">
           前の試験：{exam.period ? formatPeriodId(exam.period) : '時期は不明'}{' '}
-          {examStatusLabels[exam.status]}
+          {examStatusLabels[exam.status]}{' '}
+          {exam.period && (
+            <button
+              type="button"
+              className="small"
+              onClick={() =>
+                onChange(
+                  undoExamResult(data, {
+                    code: subject.code,
+                    period: exam.period,
+                    periodFixed: true,
+                    examStatus: 'applied',
+                    taskStatus: 'done',
+                  }),
+                )
+              }
+            >
+              この結果を取り消す
+            </button>
+          )}
         </p>
       ))}
     </>

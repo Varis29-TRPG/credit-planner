@@ -89,6 +89,16 @@ export function planSubject(
     )
   }
 
+  const examTask = tasks.find((task) => task.kind === 'takeExam')
+  if (examPeriod.end < today) {
+    // 試験が終わったら、残っていた作業はもう計画しない。受けたかどうか分からなければ聞く
+    const isTaken = !examTask || examTask.status === 'done'
+    const problem = isTaken
+      ? null
+      : `${name}：${period}の試験期間が終わりました。受けたら結果を入れ、受けられなかったら受ける試験期を選び直してください`
+    return { items: [], examDate: null, problem }
+  }
+
   const bufferedGoal = addDays(reportDeadline.end, -data.settings.bufferDays)
   const reportGoal = bufferedGoal >= today ? bufferedGoal : reportDeadline.end
   const dayBeforeExam = addDays(examPeriod.start, -1)
@@ -101,17 +111,9 @@ export function planSubject(
     weight: subject.credits / studyTasks.length,
   }))
 
-  const examTask = tasks.find((task) => task.kind === 'takeExam')
   if (!examTask || !isSubmitted) return { items, examDate: null, problem: null }
   const isExamOpen = examTask.status !== 'done' || examTask.doneDate === today
   if (!isExamOpen) return { items, examDate: null, problem: null }
-  if (examPeriod.end < today) {
-    return {
-      items,
-      examDate: null,
-      problem: `${name}：${period}の試験期間が終わりました。受けたら結果を入れ、受けられなかったら受ける試験期を選び直してください`,
-    }
-  }
   // 今日できなかった試験は、明日からの日を探す
   const earliest = later(
     examPeriod.start,

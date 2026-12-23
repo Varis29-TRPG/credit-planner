@@ -1,7 +1,7 @@
 /** 受ける試験期を自分で選ぶときのルール（仕様書 S-03、3.14） */
 import { groupByExamPeriod, type PeriodDeadlines } from '../calendar/deadlines.ts'
 import { withTentativeEvents } from '../calendar/tentative.ts'
-import { fiscalYearOf, type DateString } from './date.ts'
+import { addDays, fiscalYearOf, type DateString } from './date.ts'
 import { createPeriod, examPeriodLabels, type PeriodId } from './period.ts'
 import type { PlannerData } from './plannerData.ts'
 import type { Subject } from './records.ts'
@@ -14,9 +14,14 @@ export interface ExamPeriodChoice {
   deadlines: PeriodDeadlines | undefined
   /** この期で受ける予定の、ほかの科目の数 */
   otherCount: number
+  /** もう試験が終わった期か（受けたことを記録するために選ぶ） */
+  isOver: boolean
   /** この期では受けられないか、受けられないおそれがある理由 */
   problems: string[]
 }
+
+/** 終わった試験を「受けた」と記録できる、結果開示日からの日数 */
+const resultDays = 60
 
 /** 試験がある月の1日。締切がまだ分からない期を比べるのに使う */
 function firstDayOfExamMonth(period: PeriodId): DateString {
@@ -65,7 +70,7 @@ function findProblems(
   return problems
 }
 
-/** まだ終わっていない試験期を、今年度と来年度の分だけ並べる */
+/** これから受けられる試験期と、受けたばかりの試験期を、今年度と来年度の分だけ並べる */
 export function listExamPeriodChoices(
   data: PlannerData,
   subject: Subject,
@@ -81,14 +86,23 @@ export function listExamPeriodChoices(
       const isOver = examEnd
         ? examEnd < today
         : firstDayOfExamMonth(period).slice(0, 7) < today.slice(0, 7)
-      // 選んだあとに終わった期も、選んだまま表示する
-      if (isOver && period !== subject.plannedPeriod) return []
+      // 終わった期は、選んでいる期と、結果が出るころの期だけを出す
+      const release = deadlines?.events.resultRelease?.end
+      const isRecent = release !== undefined && addDays(release, resultDays) >= today
+      const hasResult = data.exams.some(
+        (exam) =>
+          exam.subjectCode === subject.code &&
+          exam.period === period &&
+          exam.status !== 'planned' &&
+          exam.status !== 'applied',
+      )
+      if (isOver && period !== subject.plannedPeriod && (!isRecent || hasResult)) return []
       const otherCount = data.subjects.filter(
         (other) => other.code !== subject.code && other.plannedPeriod === period,
       ).length
       const problems = isOver
-        ? ['この試験は終わっています']
+        ? ['この試験は終わっています。受けた場合だけ選んでください']
         : findProblems(data, subject, period, deadlines, otherCount, today)
-      return [{ period, deadlines, otherCount, problems }]
+      return [{ period, deadlines, otherCount, isOver, problems }]
     })
 }

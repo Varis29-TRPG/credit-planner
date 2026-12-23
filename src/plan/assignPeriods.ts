@@ -39,7 +39,8 @@ function isHeld(data: PlannerData, subject: Subject, deadlines: Deadlines, today
   const { examApplication, reportDeadline } = deadlines.get(period)?.events ?? {}
   const hasStarted = examApplication !== undefined && examApplication.start <= today
   const isReady = hasSubmittedAll(data.reports, subject, reportDeadline?.end ?? null)
-  return isApplied || (hasStarted && isReady)
+  // リポートが不合格になったら、申し込んでいてもその期の試験は受けられない
+  return isReady && (isApplied || hasStarted)
 }
 
 const clearPeriod = (subject: Subject): Subject => ({ ...subject, plannedPeriod: null })

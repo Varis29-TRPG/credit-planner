@@ -23,7 +23,10 @@ export function ExamPeriodSection({ data, subject, onChange }: Props) {
     <>
       <h3>受ける試験期</h3>
       <ExamPeriodSelect data={data} subject={subject} onChange={onChange} />
-      {subject.periodFixed && selected && selected.problems.length > 0 && (
+      {subject.periodFixed && selected?.isOver && (
+        <p className="note">受けた試験として記録しています。結果が出たら「今日」の画面で聞きます。</p>
+      )}
+      {subject.periodFixed && selected && !selected.isOver && selected.problems.length > 0 && (
         <div className="alert">
           <p>{formatPeriodId(selected.period)}では受けられないおそれがあります。</p>
           <ul>

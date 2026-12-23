@@ -35,11 +35,11 @@ function findReportsToSend(data: PlannerData, subject: Subject, group?: PeriodDe
   const deadline = group?.events.reportDeadline
   return data.reports.flatMap((report): Procedure[] => {
     if (report.subjectCode !== subject.code || report.status !== 'notSubmitted') return []
-    const isWritten = data.tasks.some(
-      (task) =>
-        task.kind === 'writeReport' && task.related?.id === report.id && task.status === 'done',
+    // 書き直しがあれば、それも書き終えてから出す
+    const writing = data.tasks.filter(
+      (task) => task.kind === 'writeReport' && task.related?.id === report.id,
     )
-    if (!isWritten) return []
+    if (writing.length === 0 || writing.some((task) => task.status !== 'done')) return []
     const name = `${reportTypeLabels[report.type]}リポート`
     return [
       {

@@ -2,6 +2,7 @@
 import type { PlannerData } from '../domain/plannerData.ts'
 import type { Report, StudyTask, Subject } from '../domain/records.ts'
 import { reportId, requiredReportTypes } from '../domain/reports.ts'
+import { addRewriteTasks } from '../domain/rewriteTasks.ts'
 import { examId, isFinishedSubject } from '../domain/subjectEdit.ts'
 import type { SyllabusEntry } from '../domain/university.ts'
 
@@ -103,7 +104,12 @@ export function applySyllabus(data: PlannerData): PlannerData {
     tasks.push(...(canCreate ? createStudyTasks(subject, entry, reports, data.settings.readingParts) : current))
   }
   // 登録と結果の取り込みで、新しく出したと分かったリポートの作業を完了にする
-  return { ...data, subjects, reports, tasks: markSubmittedReports(tasks, reports) }
+  return {
+    ...data,
+    subjects,
+    reports,
+    tasks: addRewriteTasks(markSubmittedReports(tasks, reports), reports),
+  }
 }
 
 function markSubmittedReports(tasks: StudyTask[], reports: Report[]): StudyTask[] {

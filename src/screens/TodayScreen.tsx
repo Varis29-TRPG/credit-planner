@@ -12,6 +12,7 @@ import { findSyllabusEntry } from '../syllabus/studyTasks.ts'
 import { describeTarget } from './creditText.ts'
 import { formatDate } from './eventText.ts'
 import { ProcedureList } from './ProcedureList.tsx'
+import { ResultList } from './ResultList.tsx'
 import { WarningList } from './WarningList.tsx'
 
 interface Props {
@@ -56,6 +57,7 @@ export function TodayScreen({ data, onChange, onSelect }: Props) {
       <h2>{formatDate(today)}</h2>
       <NearestDeadlineText data={data} today={today} />
       <WarningList warnings={findWarnings(data, today)} onSelect={onSelect} />
+      <ResultList data={data} onChange={onChange} onSelect={onSelect} />
       <ProcedureList data={data} onChange={onChange} onSelect={onSelect} />
       <h3>今日の作業</h3>
       {plan.isBlockedToday && <p>今日は勉強しない日です。</p>}

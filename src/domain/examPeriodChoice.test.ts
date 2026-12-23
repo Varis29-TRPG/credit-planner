@@ -45,8 +45,11 @@ const registered = applyImport(emptyPlannerData, codes.map(record), {
 const initial = applyExamCalendar(importSyllabus(registered, sampleSyllabus), sampleEvents, new Date())
 
 const subjectOf = (data: PlannerData) => data.subjects.find((s) => s.code === 'ZB03')!
-const choicesOf = (data: PlannerData, date: DateString = today) =>
+const allChoicesOf = (data: PlannerData, date: DateString = today) =>
   listExamPeriodChoices(data, subjectOf(data), date)
+/** これから受けられる期だけ */
+const choicesOf = (data: PlannerData, date: DateString = today) =>
+  allChoicesOf(data, date).filter(({ isOver }) => !isOver)
 const problemsOf = (data: PlannerData, period: string, date: DateString = today) =>
   choicesOf(data, date).find((choice) => choice.period === period)!.problems.join('\n')
 const change = (changes: Partial<Subject>): PlannerData => ({
@@ -65,6 +68,15 @@ describe('選べる試験期', () => {
   test('試験の最終日までは出す', () => {
     expect(choicesOf(initial, '2026-12-10')[0].period).toBe('exam:2026:12月期')
     expect(choicesOf(initial, '2026-12-11')[0].period).toBe(february)
+  })
+
+  test('受けたばかりの期は、結果開示日から60日まで、受けた記録のために選べる', () => {
+    const over = (data: PlannerData, date: DateString) =>
+      allChoicesOf(data, date).filter(({ isOver }) => isOver).map(({ period }) => period)
+    // 12月期の結果開示日は2027年1月7日
+    expect(over(initial, '2026-12-11')).toEqual(['exam:2026:12月期'])
+    expect(over(initial, '2027-03-08')).toContain('exam:2026:12月期')
+    expect(over(initial, '2027-03-09')).not.toContain('exam:2026:12月期')
   })
 
   test('締切が発表されていない期も、選べる', () => {
