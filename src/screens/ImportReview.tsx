@@ -121,9 +121,14 @@ export function ImportReview({ data, initialRecords, pageIssues, onCancel, onReg
           <div key={label}>
             <dt>{label}</dt>
             <dd>
-              {subjects}
-              <small>科目</small> {credits}
-              <small>単位</small>
+              <span>
+                {subjects}
+                <small>科目</small>
+              </span>{' '}
+              <span>
+                {credits}
+                <small>単位</small>
+              </span>
             </dd>
           </div>
         ))}

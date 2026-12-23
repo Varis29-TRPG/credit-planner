@@ -38,10 +38,12 @@ export function SchoolingScreen({ data, initialCode, onSave, onClose }: Props) {
   const subject = subjects.find((s) => s.code === code)
   return (
     <section>
-      <button type="button" onClick={onClose}>
-        ← 戻る
-      </button>
-      <h2>スクーリングの登録</h2>
+      <div className="band">
+        <button type="button" className="back" onClick={onClose}>
+          ← 戻る
+        </button>
+        <h2>スクーリングの登録</h2>
+      </div>
       <div className="fields">
         <SelectField
           label="科目"

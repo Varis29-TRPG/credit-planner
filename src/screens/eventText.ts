@@ -17,6 +17,16 @@ const dateFormat = new Intl.DateTimeFormat('ja-JP', {
 })
 export const formatDate = (date: DateString) => dateFormat.format(new Date(`${date}T00:00:00Z`))
 
+const fullDateFormat = new Intl.DateTimeFormat('ja-JP', {
+  timeZone: 'UTC',
+  month: 'long',
+  day: 'numeric',
+  weekday: 'long',
+})
+/** 例：12月24日木曜日 */
+export const formatFullDate = (date: DateString) =>
+  fullDateFormat.format(new Date(`${date}T00:00:00Z`))
+
 /** 例：1/15(金)〜1/19(火) */
 export const formatRange = ({ start, end, tentative }: DateRange & { tentative?: boolean }) =>
   [

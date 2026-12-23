@@ -95,8 +95,6 @@ export function createDemoData(now: Date): PlannerData {
   read('ZZ06', 3, 9)
   read('ZZ07', 1, 4)
   read('ZZ08', 1, 2)
-  // 今日の分を1つ終えたところ
-  read('ZZ10', 1, 0)
   // 出したばかりで、結果を待っているリポート
   const report = tasksOfSubject(data, 'ZZ06').find(({ kind }) => kind === 'writeReport')
   if (report) data = setTaskStatus(data, report.id, 'done', addDays(today, -5))

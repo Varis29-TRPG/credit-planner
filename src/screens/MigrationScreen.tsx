@@ -23,7 +23,7 @@ export function MigrationScreen({ summary, onMigrate, onSkip }: Props) {
     }
   }
   return (
-    <main>
+    <main className="plain">
       <h1>記録の引っ越し</h1>
       <p>
         このブラウザに、{summary.subjectCount}科目の記録（完了した作業{summary.doneTaskCount}

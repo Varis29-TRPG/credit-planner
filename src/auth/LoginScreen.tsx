@@ -20,9 +20,15 @@ export function LoginScreen({ auth }: { auth: AuthService }) {
     }
   }
   return (
-    <main>
+    <main className="welcome">
       <h1>単位管理アプリ</h1>
-      <p>通信制大学の学習計画を、締切から逆算して「今日やること」にするアプリです。</p>
+      <h2>
+        <span>今日やることを、</span>
+        <em>自動で全部決める。</em>
+      </h2>
+      <p>
+        試験やリポートの締切と、残りの量から逆算して、今日の作業を選びます。通信制大学の学習計画のためのアプリです。
+      </p>
       <div className="actions">
         <button
           type="button"

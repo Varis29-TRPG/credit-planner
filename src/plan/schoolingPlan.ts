@@ -52,6 +52,7 @@ function planBasicReport(
     report.submittedDate !== null &&
     report.submittedDate > limit
   const isTooLate = sentLate || (report?.status !== 'awaitingResult' && limit < today)
+  const last = applications.at(-1)!
   const items = writing.map((task) => ({
     id: task.id,
     subjectCode: subject.code,
@@ -59,6 +60,7 @@ function planBasicReport(
     limit: later(limit, today),
     availableFrom: today,
     weight: subject.credits / Math.max(1, writing.length),
+    aim: { label: 'スクーリングの申込', date: last.end, tentative: last.tentative },
   }))
   return {
     items,
@@ -128,6 +130,10 @@ export function planSchooling(
     return withProblem(`${plan.label}の視聴期間が終わりました。見ていない動画があります`)
   }
   const dayBeforeExam = addDays(exam.start, -1)
+  const aim =
+    dayBeforeExam >= today
+      ? { label: 'iNetスクーリングの試験', date: exam.start, tentative: exam.tentative }
+      : { label: '視聴期間の終わり', date: viewing.end, tentative: viewing.tentative }
   plan.items.push(
     ...openVideos.map((task) => ({
       id: task.id,
@@ -137,6 +143,7 @@ export function planSchooling(
       limit: viewing.end,
       availableFrom: later(viewing.start, today),
       weight: subject.credits / videos.length,
+      aim,
     })),
   )
 

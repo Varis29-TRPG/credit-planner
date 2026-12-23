@@ -111,7 +111,8 @@ describe('デモを開く', () => {
     window.location.hash = '#demo'
     await act(async () => root.render(<AppRoot />))
     await vi.waitFor(() => expect(container.textContent).toContain('デモ表示中'), { timeout: 5000 })
-    await vi.waitFor(() => expect(container.textContent).toContain('今日の作業'))
+    await vi.waitFor(() => expect(container.textContent).toContain('アプリが決めました'))
+    expect(container.textContent).toContain('に間に合わせるため')
     await press('完了')
     for (const [label, expected] of [
       ['科目一覧', '売れる商品の企画術'],

@@ -12,9 +12,19 @@ import { isFinishedSubject, tasksOfSubject } from '../domain/subjectEdit.ts'
 import { schedule, type ScheduleItem } from './schedule.ts'
 import { planSchooling } from './schoolingPlan.ts'
 
+/** 何に間に合わせるための作業か。今日やる理由として画面に出す */
+export interface Aim {
+  /** 例：2月期のリポート締切 */
+  label: string
+  date: DateString
+  tentative: boolean
+}
+
 export interface TodayTask {
   task: StudyTask
   subject: Subject
+  /** 日付が決まっている作業（試験、スクーリングの受講）では null */
+  aim: Aim | null
 }
 
 export interface PlanProblem {
@@ -52,6 +62,7 @@ export interface PlanItem extends ScheduleItem {
   subjectCode: string
   /** 本当の締切。目標日を過ぎても、ここまでなら間に合う */
   limit: DateString
+  aim: Aim
 }
 
 export interface SubjectPlan {
@@ -113,11 +124,23 @@ export function planSubject(
   const bufferedGoal = addDays(reportDeadline.end, -data.settings.bufferDays)
   const reportGoal = bufferedGoal >= today ? bufferedGoal : reportDeadline.end
   const dayBeforeExam = addDays(examPeriod.start, -1)
+  const periodLabel = subject.plannedPeriod?.split(':')[2] ?? ''
+  const reportAim: Aim = {
+    label: `${periodLabel}のリポート締切`,
+    date: reportDeadline.end,
+    tentative: reportDeadline.tentative,
+  }
+  const examAim: Aim = {
+    label: `${periodLabel}の試験`,
+    date: examPeriod.start,
+    tentative: examPeriod.tentative,
+  }
   plan.items = open.map((task, index) => ({
     id: task.id,
     subjectCode: subject.code,
     goal: index <= lastReport ? reportGoal : dayBeforeExam,
     limit: index <= lastReport ? reportDeadline.end : dayBeforeExam,
+    aim: index <= lastReport ? reportAim : examAim,
     availableFrom: subject.availableFrom ?? today,
     weight: subject.credits / studyTasks.length,
   }))
@@ -166,7 +189,8 @@ export function buildStudyPlan(data: PlannerData, today: DateString): StudyPlan 
   const tasks = new Map(data.tasks.map((task) => [task.id, task]))
   const toTodayTask = (task: StudyTask): TodayTask[] => {
     const subject = subjects.get(task.subjectCode)
-    return subject ? [{ task, subject }] : []
+    const aim = items.find(({ id }) => id === task.id)?.aim ?? null
+    return subject ? [{ task, subject, aim }] : []
   }
   const problems: PlanProblem[] = []
   const tentativePeriods = new Set<string>()

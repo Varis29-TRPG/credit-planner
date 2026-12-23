@@ -42,7 +42,9 @@ export function DeadlineScreen({ data, importState, onImport, onChange }: Props)
   const past = periods.filter(isOver)
   return (
     <section>
-      <h2>締切</h2>
+      <div className="band">
+        <h2>締切</h2>
+      </div>
       <div className="row">
         <span className={isStale ? 'alert' : undefined}>
           最後に読み込んだ日時：

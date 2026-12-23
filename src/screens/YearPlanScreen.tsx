@@ -45,7 +45,9 @@ export function YearPlanScreen({ data, onChange, onSelect }: Props) {
   const past = plan.periods.filter((period) => period.isOver)
   return (
     <section>
-      <h2>計画</h2>
+      <div className="band">
+        <h2>計画</h2>
+      </div>
       <div className="row" role="group" aria-label="年度の切り替え">
         {[thisYear, thisYear + 1].map((year) => (
           <button

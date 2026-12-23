@@ -69,10 +69,12 @@ export function SubjectDetailScreen(allProps: Props) {
   )
   return (
     <section>
-      <button type="button" onClick={onBack}>
-        ← 科目一覧に戻る
-      </button>
-      <h2>{subject.name ?? subject.shortName}</h2>
+      <div className="band">
+        <button type="button" className="back" onClick={onBack}>
+          ← 科目一覧に戻る
+        </button>
+        <h2>{subject.name ?? subject.shortName}</h2>
+      </div>
       <WarningList warnings={warnings} />
       <BasicInfo {...props} entry={entry} />
       {!isFinishedSubject(subject) && <RouteSection {...props} entry={entry} onOpenSchooling={onOpenSchooling} />}

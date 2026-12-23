@@ -31,7 +31,7 @@ export function Root() {
   }
   if (error !== null) {
     return (
-      <main>
+      <main className="plain">
         <h1>単位管理アプリ</h1>
         <p role="alert" className="alert">
           {error}

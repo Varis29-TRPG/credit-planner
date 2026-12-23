@@ -61,6 +61,17 @@ describe('今日の作業', () => {
     expect(ids(planned, '2026-11-30')).toEqual(['ZB03:read:1', 'ZB03:read:2'])
   })
 
+  test('今日やる理由として、何の締切に間に合わせるかを出す。目標日ではなく、本当の締切の日付にする', () => {
+    const [first] = buildStudyPlan(planned, start).today
+    expect(first.aim).toEqual({ label: '2月期のリポート締切', date: '2026-12-08', tentative: false })
+    // 日付が決まっている試験には、間に合わせる締切がない
+    const written = planned.tasks
+      .filter((task) => task.subjectCode === 'ZB03' && task.kind !== 'takeExam')
+      .reduce((data, task) => setTaskStatus(data, task.id, 'done', start), planned)
+    const exam = buildStudyPlan(written, '2027-02-05').today.at(-1)
+    expect([exam?.task.kind, exam?.aim]).toEqual(['takeExam', null])
+  })
+
   test('余裕日数に入ったら、本当の締切に合わせる', () => {
     const plan = buildStudyPlan(planned, '2026-12-07')
     expect(plan.today).toHaveLength(2)

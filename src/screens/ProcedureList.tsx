@@ -17,10 +17,17 @@ interface Props {
   onChange: (data: PlannerData) => void
   /** 科目の詳細では、その科目の手続きだけを出す */
   subjectCode?: string
+  title?: string
   onSelect?: (code: string) => void
 }
 
-export function ProcedureList({ data, onChange, subjectCode, onSelect }: Props) {
+export function ProcedureList({
+  data,
+  onChange,
+  subjectCode,
+  title = '残っている手続き',
+  onSelect,
+}: Props) {
   // 押し間違えたときに戻せるように、済みにしたばかりの手続きを覚えておく
   const [completed, setCompleted] = useState<{ title: string; targets: Procedure[] } | null>(null)
   const today = todayInJapan()
@@ -36,13 +43,11 @@ export function ProcedureList({ data, onChange, subjectCode, onSelect }: Props) 
   if (procedures.length === 0 && undoTargets.length === 0) return null
   return (
     <>
-      <h3>残っている手続き</h3>
+      <h3>{title}</h3>
       <ul className="cards">
         {procedures.map((procedure) => (
-          <li key={procedure.id} className="card">
-            <div className="card-title">
-              <strong>{procedure.title}</strong>
-            </div>
+          <li key={procedure.id} className="card with-button">
+            <strong>{procedure.title}</strong>
             <p className="note">
               {procedure.subject && !subjectCode && onSelect && (
                 <>

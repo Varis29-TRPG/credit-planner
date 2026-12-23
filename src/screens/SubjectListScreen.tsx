@@ -26,7 +26,9 @@ export function SubjectListScreen({ data, onSelect, onChange }: Props) {
   if (data.subjects.length === 0) {
     return (
       <section>
-        <h2>科目一覧</h2>
+        <div className="band">
+          <h2>科目一覧</h2>
+        </div>
         <p>まだ科目が登録されていません。「成績の取り込み」から登録してください。</p>
       </section>
     )
@@ -37,7 +39,9 @@ export function SubjectListScreen({ data, onSelect, onChange }: Props) {
   const groups = groupSubjects(data.subjects)
   return (
     <section>
-      <h2>科目一覧</h2>
+      <div className="band">
+        <h2>科目一覧</h2>
+      </div>
       <Summary
         summary={summarizeCredits(data.subjects, data, fiscalYear)}
         fiscalYear={fiscalYear}

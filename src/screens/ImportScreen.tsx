@@ -45,7 +45,9 @@ export function ImportScreen({ data, onSave, sampleGradePage }: Props) {
   return (
     <>
       <section>
-        <h2>成績の取り込み</h2>
+        <div className="band">
+          <h2>成績の取り込み</h2>
+        </div>
         {parsed === null ? (
           <>
             {registered && <p className="success">登録しました。</p>}

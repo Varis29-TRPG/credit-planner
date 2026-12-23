@@ -55,7 +55,7 @@ export function CloudGate({ cloud, local, onSignOut, children }: Props) {
     )
   }
   return (
-    <main>
+    <main className="plain">
       <h1>単位管理アプリ</h1>
       <p role="alert" className="alert">
         {state.message}

@@ -6,6 +6,7 @@ import { errorText } from './domain/errorText.ts'
 import type { PlannerData } from './domain/plannerData.ts'
 import { assignPeriods, findPeriodChanges, type PeriodChange } from './plan/assignPeriods.ts'
 import { DeadlineScreen, type ImportState } from './screens/DeadlineScreen.tsx'
+import { navIcons } from './screens/icons.tsx'
 import { ImportScreen } from './screens/ImportScreen.tsx'
 import { CalendarChanges } from './screens/CalendarChanges.tsx'
 import { PlanChanges } from './screens/PlanChanges.tsx'
@@ -148,12 +149,35 @@ function App({
 
   return (
     <main>
-      <header className="row">
+      <header className="bar">
         <h1>単位管理アプリ</h1>
+        {data !== null && (
+          <nav aria-label="画面の切り替え">
+            {(Object.keys(screenLabels) as Screen[]).map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-label={screenLabels[key] + (key === 'deadlines' && importState.error !== null ? '（要確認）' : '')}
+                aria-current={screen === key ? 'page' : undefined}
+                onClick={() => openScreen(key)}
+              >
+                {navIcons[key]}
+                <span>
+                  {/* 幅が狭いメニューでは「取り込み」だけにする */}
+                  {key === 'import' && <span className="wide-only">成績の</span>}
+                  {key === 'import' ? '取り込み' : screenLabels[key]}
+                </span>
+                {key === 'deadlines' && importState.error !== null && (
+                  <span className="nav-alert">要確認</span>
+                )}
+              </button>
+            ))}
+          </nav>
+        )}
         {onSignOut && (
           <button
             type="button"
-            className="small"
+            className="small sign-out"
             onClick={() =>
               onSignOut().catch((reason: unknown) => setSaveError(errorText(reason)))
             }
@@ -163,35 +187,26 @@ function App({
         )}
       </header>
       {error !== null && (
-        <p role="alert" className="alert">
-          {error} 元の記録を消さないように、操作を止めています。
-        </p>
+        <div className="messages">
+          <p role="alert" className="alert">
+            {error} 元の記録を消さないように、操作を止めています。
+          </p>
+        </div>
       )}
       {data !== null && (
         <>
-          <nav aria-label="画面の切り替え">
-            {(Object.keys(screenLabels) as Screen[]).map((key) => (
-              <button
-                key={key}
-                type="button"
-                aria-current={screen === key ? 'page' : undefined}
-                onClick={() => openScreen(key)}
-              >
-                {screenLabels[key]}
-                {key === 'deadlines' && importState.error !== null && '（要確認）'}
-              </button>
-            ))}
-          </nav>
-          {saveError !== null && (
-            <p role="alert" className="alert">
-              変更を保存できませんでした。{saveError}
-            </p>
-          )}
-          <CalendarChanges
-            changes={data.calendarChanges}
-            onConfirm={() => saveChange({ ...data, calendarChanges: [] })}
-          />
-          <PlanChanges changes={planChanges} onClose={() => setPlanChanges([])} />
+          <div className="messages">
+            {saveError !== null && (
+              <p role="alert" className="alert">
+                変更を保存できませんでした。{saveError}
+              </p>
+            )}
+            <CalendarChanges
+              changes={data.calendarChanges}
+              onConfirm={() => saveChange({ ...data, calendarChanges: [] })}
+            />
+            <PlanChanges changes={planChanges} onClose={() => setPlanChanges([])} />
+          </div>
           {schoolingForm && (
             <SchoolingScreen
               data={data}
