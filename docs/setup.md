@@ -1,8 +1,13 @@
-# 締切の取り込みの準備（APIキーの作り方）
+# 準備の手順
+
+- A. 締切の取り込み（Google Calendar APIのキー）
+- B. ログインと同期（Firebase）
+
+## A. 締切の取り込み
 
 大学の公開カレンダーを読むには、Google Calendar APIの「APIキー」が必要。公開カレンダーを読むだけなので、自分のカレンダーの中身は読めない。
 
-## 1. Google Cloudでキーを作る
+### 1. Google Cloudでキーを作る
 
 1. [Google Cloudの画面](https://console.cloud.google.com/)を開き、自分のGoogleアカウントでログインする
 2. 画面上のプロジェクト名を押し、「新しいプロジェクト」で `credit-planner` という名前のプロジェクトを作って、選ぶ
@@ -14,7 +19,7 @@
 
 画面の言葉や順番は変わることがある。Calendar APIを読むだけなら、カード登録などの支払いの設定はしなくてよい。
 
-## 2. アプリにキーを入れる
+### 2. アプリにキーを入れる
 
 1. プロジェクトのフォルダにある `.env.local` を開く（なければ `.env.example` をコピーして作る）
 2. `VITE_GOOGLE_CALENDAR_API_KEY=` のすぐうしろに、キーを貼って保存する
@@ -22,6 +27,41 @@
 
 `.env.local` は `.gitignore` に入れてあるので、GitHubには上がらない。
 
-## 知っておくこと
+### 知っておくこと
 
 ブラウザで動くアプリに入れたキーは、アプリを公開すると誰でも見られる。本当の守りは、1の5で付けた制限（使えるAPIと、使える場所）である。アプリを公開するとき（フェーズ4）は、公開先のアドレスも「ウェブサイト」の制限に足す。
+
+## B. ログインと同期
+
+無料のSparkプランだけを使う。カード情報は登録しない。「Blazeにアップグレード」には進まない。
+
+### 1. Firebaseのプロジェクトを作る
+
+1. [Firebaseの画面](https://console.firebase.google.com/)を開き、Aと同じGoogleアカウントでログインする
+2. 新しいプロジェクトを作るボタンを押し、画面の下の「Google Cloud プロジェクトに Firebase を追加」を選んで、Aで作った `credit-planner` を選ぶ
+3. Googleアナリティクスは使わないので、オフにして進む
+
+### 2. アプリを登録する
+
+1. プロジェクトの最初の画面で、ウェブのアイコン（`</>`）を押す
+2. 名前に `credit-planner` と入れて登録する（Firebase Hostingのチェックは、今は入れない）
+3. 表示された `firebaseConfig` の値を、`.env.local` に写す（引用符と、最後のコンマは入れない）
+
+| firebaseConfigの項目 | .env.local の行 |
+|---|---|
+| apiKey | `VITE_FIREBASE_API_KEY=` |
+| authDomain | `VITE_FIREBASE_AUTH_DOMAIN=` |
+| projectId | `VITE_FIREBASE_PROJECT_ID=` |
+| appId | `VITE_FIREBASE_APP_ID=` |
+
+### 3. Googleでのログインを有効にする
+
+1. 左のメニューから「Authentication」を開き、「始める」を押す
+2. 「ログイン方法」で「Google」を選び、有効にして、サポートメールに自分のアドレスを選んで保存する
+3. 「設定」の「承認済みドメイン」に `localhost` がなければ足す
+
+### 4. データの保存場所を作る
+
+1. 左のメニューから「Firestore」を開き、「データベースの作成」を押す
+2. エディションは「Standard」、場所は `asia-northeast1`（東京）を選ぶ。場所はあとから変えられない
+3. 「本番環境モード」を選ぶ（最初は誰も読み書きできない。自分だけが使えるルールは、保存先を移すときに設定する）

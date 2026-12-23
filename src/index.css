@@ -362,3 +362,13 @@ button[aria-pressed='true'] {
   background: #fde2df;
   color: #8a1c12;
 }
+
+header.row {
+  justify-content: space-between;
+}
+
+.loading {
+  padding: 2rem;
+  text-align: center;
+  color: #52606d;
+}

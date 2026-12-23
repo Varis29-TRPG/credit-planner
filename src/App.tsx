@@ -27,7 +27,12 @@ const screenLabels = {
 } as const
 type Screen = keyof typeof screenLabels
 
-function App() {
+interface Props {
+  /** ログインして使っているときだけ渡す */
+  onSignOut?: () => Promise<void>
+}
+
+function App({ onSignOut }: Props) {
   const [data, setData] = useState<PlannerData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [screen, setScreen] = useState<Screen>('today')
@@ -93,7 +98,20 @@ function App() {
 
   return (
     <main>
-      <h1>単位管理アプリ</h1>
+      <header className="row">
+        <h1>単位管理アプリ</h1>
+        {onSignOut && (
+          <button
+            type="button"
+            className="small"
+            onClick={() =>
+              onSignOut().catch((reason: unknown) => setSaveError(errorText(reason)))
+            }
+          >
+            ログアウト
+          </button>
+        )}
+      </header>
       {error !== null && (
         <p role="alert" className="alert">
           {error} 元の記録を消さないように、操作を止めています。
