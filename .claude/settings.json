@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/typecheck.mjs\" npx --no-install tsc -b",
+            "timeout": 360,
+            "statusMessage": "型チェック中"
+          }
+        ]
+      }
+    ]
+  }
+}

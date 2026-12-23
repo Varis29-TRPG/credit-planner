@@ -10,6 +10,10 @@ data/private/
 !.env.example
 !.env.nologin
 
+# 鍵のファイル
+*.pem
+*.key
+
 # Firebaseの公開先（自分のプロジェクトの名前）と、公開の道具が作るファイル
 .firebaserc
 .firebase/

@@ -42,3 +42,14 @@
 ## 使う技術
 
 TypeScript、React、Vite、Vitest、PWA、Firebase（Authentication、Cloud Firestore、Hosting）、Google Calendar API（公開カレンダーをAPIキーだけで読む）。詳しくは `docs/plan.md` の「1. 使う技術」。
+
+## コマンド
+
+- 開発用の画面：`npm run dev`（5173番）。ログインなしで見るなら `npm run dev:nologin`（5174番）
+- 確認：`npm test`、`npm run lint`、`npm run build`（型チェックを含む）
+- 公開：`npm run deploy`（テストに通ったときだけ公開される）。利用者の許可を得てから行う
+
+## 注意点
+
+- 5173番の画面は、公開中のアプリと同じクラウドの記録を使う。保存の形（`PlannerData` の `version`）を変えたら、公開するまで5173番を動かさない。古い版のアプリが記録を読めなくなるため
+- ファイルを続けて書き換えると、開発サーバーが古いコードを配ることがある。作業中は止め、終わったら起動し直す
