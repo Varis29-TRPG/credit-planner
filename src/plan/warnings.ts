@@ -107,6 +107,12 @@ function findProcedureWarnings(data: PlannerData, today: DateString): Warning[] 
 function findCalendarWarnings(data: PlannerData, today: DateString, now: Date): Warning[] {
   const warn = (message: string): Warning => ({ level: 'urgent', subjectCode: null, message })
   const warnings: Warning[] = []
+  // まだ1科目もなければ、使い始めたばかりなので知らせない
+  if (data.settings.lastImportedAt === null && data.subjects.length > 0) {
+    warnings.push(
+      warn('大学のカレンダーから、締切をまだ全部は読み込めていません。「締切」の画面で確かめてください'),
+    )
+  }
   if (isImportStale(data, now)) {
     warnings.push(warn('締切を7日以上読み直せていません。「締切」の画面で読み直してください'))
   }

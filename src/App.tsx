@@ -7,6 +7,7 @@ import type { PlannerData } from './domain/plannerData.ts'
 import { assignPeriods, findPeriodChanges, type PeriodChange } from './plan/assignPeriods.ts'
 import { DeadlineScreen, type ImportState } from './screens/DeadlineScreen.tsx'
 import { ImportScreen } from './screens/ImportScreen.tsx'
+import { CalendarChanges } from './screens/CalendarChanges.tsx'
 import { PlanChanges } from './screens/PlanChanges.tsx'
 import { SchoolingScreen } from './screens/SchoolingScreen.tsx'
 import { SubjectDetailScreen } from './screens/SubjectDetailScreen.tsx'
@@ -175,6 +176,10 @@ function App({ store, onSignOut }: Props) {
               変更を保存できませんでした。{saveError}
             </p>
           )}
+          <CalendarChanges
+            changes={data.calendarChanges}
+            onConfirm={() => saveChange({ ...data, calendarChanges: [] })}
+          />
           <PlanChanges changes={planChanges} onClose={() => setPlanChanges([])} />
           {schoolingForm && (
             <SchoolingScreen

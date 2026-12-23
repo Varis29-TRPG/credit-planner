@@ -109,6 +109,16 @@ export interface CalendarEvent {
   tentative: boolean
   /** 覚えた書き方で初めて読んだので、確認が必要か */
   needsConfirm: boolean
-  /** 前回の取り込みから日付が変わったか */
-  changed: boolean
+}
+
+export type DateRange = Pick<CalendarEvent, 'start' | 'end'>
+
+/** 前に取り込んだときから変わった予定（仕様書 2.3 calendarChange）。「確認した」を押すまで残す */
+export interface CalendarChange {
+  eventId: string
+  eventType: CalendarEventType
+  period: PeriodId | null
+  from: DateRange
+  /** カレンダーから消えたら null */
+  to: DateRange | null
 }

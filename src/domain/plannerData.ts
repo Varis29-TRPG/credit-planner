@@ -10,12 +10,12 @@ import type {
   Subject,
 } from './records.ts'
 import { defaultSettings, type Settings } from './settings.ts'
-import type { CalendarEvent, SyllabusEntry } from './university.ts'
+import type { CalendarChange, CalendarEvent, SyllabusEntry } from './university.ts'
 
 /** 保存する記録のまとまり。機能を足すごとに、ここに種類を足していく */
 export interface PlannerData {
   /** 保存の形の版。形を変えたら増やし、古い形からの直し方を storage に書く */
-  version: 10
+  version: 11
   subjects: Subject[]
   reports: Report[]
   exams: Exam[]
@@ -32,11 +32,13 @@ export interface PlannerData {
   enrollment: Enrollment | null
   /** 大学のデータ。取り込み直すと置き換わる */
   calendarEvents: CalendarEvent[]
+  /** 大学が変えた日付のうち、まだ確認していないもの */
+  calendarChanges: CalendarChange[]
   settings: Settings
 }
 
 export const emptyPlannerData: PlannerData = {
-  version: 10,
+  version: 11,
   subjects: [],
   reports: [],
   exams: [],
@@ -48,5 +50,6 @@ export const emptyPlannerData: PlannerData = {
   syllabus: [],
   enrollment: null,
   calendarEvents: [],
+  calendarChanges: [],
   settings: defaultSettings,
 }

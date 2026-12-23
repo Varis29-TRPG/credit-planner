@@ -1,6 +1,6 @@
 /** 締切の日付を画面に出す文にする */
 import { daysBetween, type DateString } from '../domain/date.ts'
-import type { CalendarEvent } from '../domain/university.ts'
+import type { CalendarEvent, DateRange } from '../domain/university.ts'
 
 /** 例：あと13日、期間中（あと3日）、終了 */
 export function describeTiming({ start, end }: CalendarEvent, today: DateString): string {
@@ -18,7 +18,7 @@ const dateFormat = new Intl.DateTimeFormat('ja-JP', {
 export const formatDate = (date: DateString) => dateFormat.format(new Date(`${date}T00:00:00Z`))
 
 /** 例：1/15(金)〜1/19(火) */
-export const formatRange = ({ start, end, tentative }: CalendarEvent) =>
+export const formatRange = ({ start, end, tentative }: DateRange & { tentative?: boolean }) =>
   [
     start === end ? formatDate(start) : `${formatDate(start)}〜${formatDate(end)}`,
     tentative && '（仮）',

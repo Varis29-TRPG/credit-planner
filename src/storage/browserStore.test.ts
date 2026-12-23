@@ -57,6 +57,11 @@ test('版9の記録には、覚えた書き方と予定の割り当てを足し�
   expect(await createBrowserStore(fakeStorage(old)).load()).toEqual(emptyPlannerData)
 })
 
+test('版10の予定から、使わなくなった印を外して読む', async () => {
+  const old = JSON.stringify({ ...emptyPlannerData, version: 10, calendarChanges: undefined, calendarEvents: [{ id: 'a', changed: false }] })
+  expect(await createBrowserStore(fakeStorage(old)).load()).toEqual({ ...emptyPlannerData, calendarEvents: [{ id: 'a' }] })
+})
+
 test('このアプリより新しい形の記録は、更新するように知らせて止まる', async () => {
   await expect(createBrowserStore(fakeStorage('{"version":99}')).load()).rejects.toThrow('新しい版に更新')
 })

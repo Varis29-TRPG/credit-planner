@@ -1,5 +1,11 @@
 /** 取り込んだ締切を記録に入れ、試験期ごとにまとめる（仕様書 S-07、3.8） */
-import { fiscalYearOf, toDateString, type DateString, type DateTimeString } from '../domain/date.ts'
+import {
+  fiscalYearOf,
+  todayInJapan,
+  toDateString,
+  type DateString,
+  type DateTimeString,
+} from '../domain/date.ts'
 import { examPeriodLabels, type PeriodId } from '../domain/period.ts'
 import type { PlannerData } from '../domain/plannerData.ts'
 import {
@@ -8,6 +14,7 @@ import {
   type CalendarEventType,
   type UniversityCalendar,
 } from '../domain/university.ts'
+import { updateChanges } from './changes.ts'
 import { toCalendarEvent, type GoogleEvent } from './parseEvents.ts'
 
 /** 試験を受けるのに必要な締切。早いものから順に並ぶはずの順番 */
@@ -41,14 +48,16 @@ export const isImportStale = (data: PlannerData, now = new Date()): boolean =>
 
 /**
  * 取り込んだカレンダーの予定を、新しいものに置き換える。取り込めなかったカレンダーは前のまま残す。
+ * 前に取り込んだ日付から変わった予定は、calendarChanges に残して知らせる。
  * importedAt は、全部取り込めたときだけ渡す（渡さなければ、次に開いたときにもう一度読む）。
  */
 export function applyCalendars(
   data: PlannerData,
   fetched: Partial<Record<UniversityCalendar, GoogleEvent[]>>,
   importedAt: Date | null,
+  today = todayInJapan(importedAt ?? new Date()),
 ): PlannerData {
-  let { calendarEvents } = data
+  let { calendarEvents, calendarChanges } = data
   for (const calendar of Object.keys(fetched) as UniversityCalendar[]) {
     const events = fetched[calendar] ?? []
     // 1件もないのはおかしいので、前に取り込んだ予定を消さずに止まる
@@ -57,15 +66,15 @@ export function applyCalendars(
         `${universityCalendarLabels[calendar]}に予定が1件もありませんでした。前に取り込んだ予定を残しています。`,
       )
     }
-    calendarEvents = [
-      ...calendarEvents.filter((event) => event.source !== calendar),
-      ...events.map((event) => toCalendarEvent(calendar, event, data)),
-    ]
+    const before = calendarEvents.filter((event) => event.source === calendar)
+    const after = events.map((event) => toCalendarEvent(calendar, event, data))
+    calendarChanges = updateChanges(calendarChanges, before, after, today)
+    calendarEvents = [...calendarEvents.filter((event) => event.source !== calendar), ...after]
   }
   const settings = importedAt
     ? { ...data.settings, lastImportedAt: importedAt.toISOString() }
     : data.settings
-  return { ...data, calendarEvents, settings }
+  return { ...data, calendarEvents, calendarChanges, settings }
 }
 
 export interface PeriodDeadlines {

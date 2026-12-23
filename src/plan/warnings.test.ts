@@ -125,6 +125,12 @@ describe('締切の取り込み', () => {
     expect(at('2026-11-27T03:00:00Z')).toContain('7日以上読み直せていません')
   })
 
+  test('一度もそろって読み込めていない。使い始めで科目がなければ知らせない', () => {
+    const never = (data: PlannerData): PlannerData => ({ ...data, settings: { ...data.settings, lastImportedAt: null } })
+    expect(messages(never(two), start)).toContain('まだ全部は読み込めていません')
+    expect(messages(never(emptyPlannerData), start)).toBe('')
+  })
+
   test('終わっていない期の締切が足りない・読めない予定がある', () => {
     const events = [
       ...sampleEvents.filter(({ summary }) => summary !== '2月期体験版締切日'),

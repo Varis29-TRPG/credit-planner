@@ -2,7 +2,7 @@
 import type { DateString } from '../domain/date.ts'
 import { errorText } from '../domain/errorText.ts'
 import { universityCalendarLabels, type UniversityCalendar } from '../domain/university.ts'
-import type { GoogleEvent } from './parseEvents.ts'
+import { toCalendarEvent, type GoogleEvent } from './parseEvents.ts'
 
 /** 大学が公開しているカレンダーの場所 */
 const calendarIds: Record<UniversityCalendar, string> = {
@@ -74,6 +74,14 @@ export interface FetchedCalendars {
   errors: string[]
 }
 
+/** 中身がおかしいカレンダーを、失敗として扱う。前に取り込んだ予定を消さないため */
+function checkEvents(calendar: UniversityCalendar, events: GoogleEvent[]): GoogleEvent[] {
+  if (events.length === 0) throw new Error('予定が1件もありませんでした。')
+  // 日付が読めない予定があれば、ここでエラーになる
+  for (const event of events) toCalendarEvent(calendar, event)
+  return events
+}
+
 /** 全部のカレンダーを取ってくる。1つが失敗しても、読めたものは使えるようにする */
 export async function fetchAllCalendars(
   apiKey: string | undefined,
@@ -82,7 +90,9 @@ export async function fetchAllCalendars(
 ): Promise<FetchedCalendars> {
   const calendars = Object.keys(calendarIds) as UniversityCalendar[]
   const results = await Promise.allSettled(
-    calendars.map((calendar) => fetchCalendarEvents(calendarIds[calendar], apiKey, from, fetcher)),
+    calendars.map(async (calendar) =>
+      checkEvents(calendar, await fetchCalendarEvents(calendarIds[calendar], apiKey, from, fetcher)),
+    ),
   )
   const fetched: FetchedCalendars = { events: {}, errors: [] }
   results.forEach((result, index) => {

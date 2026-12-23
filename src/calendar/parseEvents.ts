@@ -119,6 +119,5 @@ export function toCalendarEvent(
     end: readEnd(event.end),
     ...readEvent(calendar, { id, rawTitle, start }, learned),
     tentative: false,
-    changed: false,
   }
 }
