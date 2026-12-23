@@ -10,6 +10,10 @@ data/private/
 !.env.example
 !.env.nologin
 
+# Firebaseの公開先（自分のプロジェクトの名前）と、公開の道具が作るファイル
+.firebaserc
+.firebase/
+
 # 自動で作られるもの
 node_modules/
 dist/

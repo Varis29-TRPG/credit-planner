@@ -10,7 +10,9 @@
     "lint": "oxlint",
     "test": "vitest run",
     "test:watch": "vitest",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "deploy:login": "npx --yes firebase-tools@16.0.1 login",
+    "deploy": "npx --yes firebase-tools@16.0.1 deploy --only hosting"
   },
   "dependencies": {
     "firebase": "^13.5.1",
