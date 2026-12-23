@@ -1,7 +1,11 @@
-/** 締切の取り込み（仕様書 S-07）。今は科目修得試験のカレンダーだけを読む */
+/** 締切の取り込み（仕様書 S-07） */
 import {
   findUnknownEvents,
   groupByExamPeriod,
+  groupByInetTerm,
+  groupBySchoolingMonth,
+  inetEventLabels,
+  inetEvents,
   isImportStale,
   requiredEventLabels,
   requiredExamEvents,
@@ -11,6 +15,7 @@ import { withTentativeEvents } from '../calendar/tentative.ts'
 import { todayInJapan, type DateString } from '../domain/date.ts'
 import { formatPeriodId } from '../domain/period.ts'
 import type { PlannerData } from '../domain/plannerData.ts'
+import type { CalendarEvent } from '../domain/university.ts'
 import { setWebTrialDone } from '../plan/procedures.ts'
 import { describeTiming, formatRange } from './eventText.ts'
 
@@ -78,6 +83,7 @@ export function DeadlineScreen({ data, importState, onImport, onChange }: Props)
       {lastImportedAt !== null && current.length === 0 && (
         <p className="alert">これから先の試験期の締切が、カレンダーに見つかりませんでした。</p>
       )}
+      <h3>科目修得試験</h3>
       {current.length > 0 && (
         <p className="note">
           「（仮）」は、大学のカレンダーにまだ載っていないので、前の年の日付から推定したものです。載ったら自動で置き換わります。
@@ -94,7 +100,76 @@ export function DeadlineScreen({ data, importState, onImport, onChange }: Props)
           ))}
         </details>
       )}
+      <SchoolingSection
+        events={withTentativeEvents(data.calendarEvents, today)}
+        today={today}
+      />
     </section>
+  )
+}
+
+/** スクーリングの日程。終わったものは出さない */
+function SchoolingSection({ events, today }: { events: CalendarEvent[]; today: DateString }) {
+  const terms = groupByInetTerm(events).filter((term) =>
+    Object.values(term.events).some((event) => event.end >= today),
+  )
+  const months = groupBySchoolingMonth(events).filter(({ applications }) =>
+    applications.some((event) => event.end >= today),
+  )
+  return (
+    <>
+      <h3>オンライン・通学スクーリングの申込期間</h3>
+      {months.length === 0 && <p className="note">これからの申込期間は、まだ載っていません。</p>}
+      {months.map(({ period, applications }) => (
+        <DateCard
+          key={period}
+          title={formatPeriodId(period)}
+          today={today}
+          rows={applications.map((event, index) => [
+            applications.length > 1 ? `${index === 0 ? '一次' : '二次'}申込` : '申込',
+            event,
+          ])}
+        />
+      ))}
+      <h3>iNetスクーリング</h3>
+      {terms.length === 0 && <p className="note">これからの日程は、まだ載っていません。</p>}
+      {terms.map(({ period, events: byType }) => (
+        <DateCard
+          key={period}
+          title={formatPeriodId(period)}
+          today={today}
+          rows={inetEvents.flatMap((type) => {
+            const event = byType[type]
+            return event ? [[inetEventLabels[type], event]] : []
+          })}
+        />
+      ))}
+    </>
+  )
+}
+
+interface DateCardProps {
+  title: string
+  today: DateString
+  rows: [label: string, event: CalendarEvent][]
+}
+
+function DateCard({ title, today, rows }: DateCardProps) {
+  return (
+    <div className="card period">
+      <h4>{title}</h4>
+      <dl className="facts">
+        {rows.map(([label, event]) => (
+          <div key={event.id} className={event.end < today ? 'fact over' : 'fact'}>
+            <dt>{label}</dt>
+            <dd>
+              {formatRange(event)}
+              <span className="note"> {describeTiming(event, today)}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   )
 }
 
@@ -109,7 +184,7 @@ function PeriodCard({ deadlines, today, showsProblems = false }: PeriodCardProps
   const { period, events, problems } = deadlines
   return (
     <div className="card period">
-      <h3>{formatPeriodId(period)}</h3>
+      <h4>{formatPeriodId(period)}</h4>
       {showsProblems && problems.length > 0 && (
         <ul className="alert">
           {problems.map((problem) => (

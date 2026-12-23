@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { applyExamCalendar } from '../calendar/deadlines.ts'
+import { applyCalendars } from '../calendar/deadlines.ts'
 import { sampleEvents } from '../calendar/sampleEvents.ts'
 import { emptyPlannerData, type PlannerData } from '../domain/plannerData.ts'
 import { setExamPeriod, setExamResult, updateSubject } from '../domain/subjectEdit.ts'
@@ -34,7 +34,7 @@ const registered = applyImport(
   [record('ZB01', 4), record('ZB02', 2), record('ZB03', 2), record('ZX01', 2, thisYearPass)],
   { sides: {}, arrivals: { ZB01: other, ZB02: other, ZB03: other }, removedCodes: [] },
 )
-const initial = applyExamCalendar(importSyllabus(registered, sampleSyllabus), sampleEvents, new Date())
+const initial = applyCalendars(importSyllabus(registered, sampleSyllabus), { examCalendar: sampleEvents }, new Date())
 const planned = [
   ['ZB01', february],
   ['ZB02', february],

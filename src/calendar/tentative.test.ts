@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { emptyPlannerData } from '../domain/plannerData.ts'
-import { applyExamCalendar, groupByExamPeriod } from './deadlines.ts'
+import { applyCalendars, groupByExamPeriod } from './deadlines.ts'
 import type { GoogleEvent } from './parseEvents.ts'
 import { sampleEvents } from './sampleEvents.ts'
 import { withTentativeEvents } from './tentative.ts'
@@ -20,7 +20,7 @@ const april2026 = [
   day('a4', '4月期科目修得試験日', '2026-04-17', '2026-04-24'),
   day('a5', '4月期試験結果開示日', '2026-05-19', '2026-05-20'),
 ]
-const read = (events: GoogleEvent[]) => applyExamCalendar(emptyPlannerData, events, new Date()).calendarEvents
+const read = (events: GoogleEvent[]) => applyCalendars(emptyPlannerData, { examCalendar: events }, new Date()).calendarEvents
 const april2027 = (events: GoogleEvent[]) =>
   groupByExamPeriod(withTentativeEvents(read(events), today)).find((g) => g.period === 'exam:2027:4月期')!
 

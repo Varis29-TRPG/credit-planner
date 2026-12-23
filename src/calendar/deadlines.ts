@@ -2,8 +2,13 @@
 import { fiscalYearOf, toDateString, type DateString, type DateTimeString } from '../domain/date.ts'
 import { examPeriodLabels, type PeriodId } from '../domain/period.ts'
 import type { PlannerData } from '../domain/plannerData.ts'
-import type { CalendarEvent, CalendarEventType } from '../domain/university.ts'
-import { toExamCalendarEvent, type GoogleEvent } from './parseEvents.ts'
+import {
+  universityCalendarLabels,
+  type CalendarEvent,
+  type CalendarEventType,
+  type UniversityCalendar,
+} from '../domain/university.ts'
+import { toCalendarEvent, type GoogleEvent } from './parseEvents.ts'
 
 /** 試験を受けるのに必要な締切。早いものから順に並ぶはずの順番 */
 export const requiredExamEvents = [
@@ -22,28 +27,45 @@ export const importStartDate = (today: DateString): DateString =>
 const hour = 60 * 60 * 1000
 const hoursSince = (time: DateTimeString, now: Date) => (now.getTime() - Date.parse(time)) / hour
 
-/** 開いたときに自動で読み直すか（前回から1日以上たっているか） */
+/** 開いたときに自動で読み直すか（前回から1日以上たっているか、まだ読んでいないカレンダーがあるか） */
 export const needsImport = (data: PlannerData, now = new Date()): boolean =>
-  data.settings.lastImportedAt === null || hoursSince(data.settings.lastImportedAt, now) >= 24
+  data.settings.lastImportedAt === null ||
+  hoursSince(data.settings.lastImportedAt, now) >= 24 ||
+  Object.keys(universityCalendarLabels).some(
+    (calendar) => !data.calendarEvents.some((event) => event.source === calendar),
+  )
 
 /** 取り込みが古いか（7日以上たっているか） */
 export const isImportStale = (data: PlannerData, now = new Date()): boolean =>
   data.settings.lastImportedAt !== null && hoursSince(data.settings.lastImportedAt, now) >= 24 * 7
 
-/** 科目修得試験の予定を、新しく取り込んだものに置き換える */
-export function applyExamCalendar(data: PlannerData, events: GoogleEvent[], now: Date): PlannerData {
-  // 1件もないのはおかしいので、前に取り込んだ締切を消さずに止まる
-  if (events.length === 0) {
-    throw new Error('カレンダーに予定が1件もありませんでした。前に取り込んだ締切を残しています。')
+/**
+ * 取り込んだカレンダーの予定を、新しいものに置き換える。取り込めなかったカレンダーは前のまま残す。
+ * importedAt は、全部取り込めたときだけ渡す（渡さなければ、次に開いたときにもう一度読む）。
+ */
+export function applyCalendars(
+  data: PlannerData,
+  fetched: Partial<Record<UniversityCalendar, GoogleEvent[]>>,
+  importedAt: Date | null,
+): PlannerData {
+  let { calendarEvents } = data
+  for (const calendar of Object.keys(fetched) as UniversityCalendar[]) {
+    const events = fetched[calendar] ?? []
+    // 1件もないのはおかしいので、前に取り込んだ予定を消さずに止まる
+    if (events.length === 0) {
+      throw new Error(
+        `${universityCalendarLabels[calendar]}に予定が1件もありませんでした。前に取り込んだ予定を残しています。`,
+      )
+    }
+    calendarEvents = [
+      ...calendarEvents.filter((event) => event.source !== calendar),
+      ...events.map((event) => toCalendarEvent(calendar, event)),
+    ]
   }
-  return {
-    ...data,
-    calendarEvents: [
-      ...data.calendarEvents.filter((event) => event.source !== 'examCalendar'),
-      ...events.map(toExamCalendarEvent),
-    ],
-    settings: { ...data.settings, lastImportedAt: now.toISOString() },
-  }
+  const settings = importedAt
+    ? { ...data.settings, lastImportedAt: importedAt.toISOString() }
+    : data.settings
+  return { ...data, calendarEvents, settings }
 }
 
 export interface PeriodDeadlines {
@@ -117,3 +139,52 @@ export function groupByExamPeriod(calendarEvents: CalendarEvent[]): PeriodDeadli
 /** 種類や期を読み取れなかった予定（終わったものは除く） */
 export const findUnknownEvents = (events: CalendarEvent[], today: DateString): CalendarEvent[] =>
   events.filter((event) => event.eventType === 'unknown' && event.end >= today)
+
+export const inetEventLabels = {
+  inetApplication: '申込期間',
+  inetViewing: '視聴期間',
+  inetExam: '試験期間',
+} as const satisfies Partial<Record<CalendarEventType, string>>
+export type InetEvent = keyof typeof inetEventLabels
+export const inetEvents = Object.keys(inetEventLabels) as InetEvent[]
+
+export interface InetTerm {
+  period: PeriodId
+  events: Partial<Record<InetEvent, CalendarEvent>>
+}
+
+/** iNetスクーリングの日程を、学期ごとにまとめる（早い学期から順に） */
+export function groupByInetTerm(calendarEvents: CalendarEvent[]): InetTerm[] {
+  const terms = new Map<PeriodId, InetTerm>()
+  for (const event of calendarEvents) {
+    const type = inetEvents.find((name) => name === event.eventType)
+    if (!type || event.period === null) continue
+    const term = terms.get(event.period) ?? { period: event.period, events: {} }
+    term.events[type] = event
+    terms.set(event.period, term)
+  }
+  const firstDay = ({ events }: InetTerm) =>
+    inetEvents.flatMap((type) => events[type]?.start ?? []).sort()[0]
+  return [...terms.values()].toSorted((a, b) => firstDay(a).localeCompare(firstDay(b)))
+}
+
+export interface SchoolingMonth {
+  period: PeriodId
+  /** 申込期間。一次と二次があれば、早い順に2つ入る */
+  applications: CalendarEvent[]
+}
+
+/** オンライン・通学スクーリングの申込期間を、開講月ごとにまとめる（申込が早い順に） */
+export function groupBySchoolingMonth(calendarEvents: CalendarEvent[]): SchoolingMonth[] {
+  const months = new Map<PeriodId, CalendarEvent[]>()
+  for (const event of calendarEvents) {
+    if (event.eventType !== 'schoolingApplication' || event.period === null) continue
+    months.set(event.period, [...(months.get(event.period) ?? []), event])
+  }
+  return [...months]
+    .map(([period, events]) => ({
+      period,
+      applications: events.toSorted((a, b) => a.start.localeCompare(b.start)),
+    }))
+    .toSorted((a, b) => a.applications[0].start.localeCompare(b.applications[0].start))
+}

@@ -7,8 +7,8 @@ import {
   type DateString,
 } from '../domain/date.ts'
 import { createPeriod, examPeriodLabels, type PeriodId } from '../domain/period.ts'
-import type { CalendarEvent } from '../domain/university.ts'
-import { readExamTitle } from './titlePatterns.ts'
+import type { CalendarEvent, UniversityCalendar } from '../domain/university.ts'
+import { readEventTitle, type EventTitle } from './titlePatterns.ts'
 
 /** APIの予定の日時。終日の予定は date、時刻つきの予定は dateTime が入る */
 export interface GoogleEventTime {
@@ -41,28 +41,41 @@ function readEnd({ date, dateTime }: GoogleEventTime): DateString {
 }
 
 /**
- * 「○月期」がどの年の試験期かを、予定の日付から決める。
+ * 「2月期」「2月開講」がどの年の2月かを、予定の日付から決める。
  * 12月にある「2月期」の締切は翌年2月の試験なので、予定の日付に一番近い年を選ぶ。
  */
-function findExamPeriod(month: number, date: DateString): PeriodId | null {
-  const label = examPeriodLabels.find((name) => name === `${month}月期`)
-  if (!label) return null
+function fiscalYearOfMonth(month: number, date: DateString): number {
   const year = Number(date.slice(0, 4))
   const distance = (y: number) => Math.abs(Date.UTC(y, month - 1, 10) - Date.parse(date))
   const nearest = [year - 1, year, year + 1].sort((a, b) => distance(a) - distance(b))[0]
-  const examMonth = `${nearest}-${String(month).padStart(2, '0')}-01`
-  return createPeriod('exam', fiscalYearOf(toDateString(examMonth)), label).id
+  return fiscalYearOf(toDateString(`${nearest}-${String(month).padStart(2, '0')}-01`))
 }
 
-export function toExamCalendarEvent(event: GoogleEvent): CalendarEvent {
+function findPeriod(
+  calendar: UniversityCalendar,
+  { month, term }: EventTitle,
+  start: DateString,
+): PeriodId | null {
+  // iNetの学期の予定は、申込から試験まで同じ年度の中に収まる
+  if (term !== null) return createPeriod('inetTerm', fiscalYearOf(start), term).id
+  if (month === null || month < 1 || month > 12) return null
+  const fiscalYear = fiscalYearOfMonth(month, start)
+  if (calendar === 'schoolingCalendar') {
+    return createPeriod('schoolingMonth', fiscalYear, `${month}月開講`).id
+  }
+  const label = examPeriodLabels.find((name) => name === `${month}月期`)
+  return label ? createPeriod('exam', fiscalYear, label).id : null
+}
+
+export function toCalendarEvent(calendar: UniversityCalendar, event: GoogleEvent): CalendarEvent {
   const rawTitle = event.summary ?? '（名前のない予定）'
   if (!event.start || !event.end) throw new Error(`「${rawTitle}」の日付がありません`)
   const start = readStart(event.start)
-  const title = readExamTitle(rawTitle)
-  const period = title && findExamPeriod(title.month, start)
+  const title = readEventTitle(calendar, rawTitle)
+  const period = title && findPeriod(calendar, title, start)
   return {
-    id: `examCalendar:${event.id}`,
-    source: 'examCalendar',
+    id: `${calendar}:${event.id}`,
+    source: calendar,
     sourceUid: event.id,
     rawTitle,
     start,

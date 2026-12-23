@@ -307,7 +307,8 @@ nav + section {
   margin: 0.75rem 0;
 }
 
-.period h3 {
+.period h3,
+.period h4 {
   margin: 0 0 0.5rem;
 }
 

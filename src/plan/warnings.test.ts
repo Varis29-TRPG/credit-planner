@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { applyExamCalendar } from '../calendar/deadlines.ts'
+import { applyCalendars } from '../calendar/deadlines.ts'
 import { sampleEvents } from '../calendar/sampleEvents.ts'
 import { addBlockedDay } from '../domain/blockedDays.ts'
 import type { DateString } from '../domain/date.ts'
@@ -40,7 +40,7 @@ const setUp = (records: GradeRecord[], events = sampleEvents): PlannerData => {
     arrivals: Object.fromEntries(records.map(({ code }) => [code, other])),
     removedCodes: [],
   })
-  const data = applyExamCalendar(importSyllabus(registered, sampleSyllabus), events, importedAt)
+  const data = applyCalendars(importSyllabus(registered, sampleSyllabus), { examCalendar: events }, importedAt)
   // 目標単位の警告は、それを確かめるテストでだけ出す
   return setTargetCredits(data, 2026, null)
 }

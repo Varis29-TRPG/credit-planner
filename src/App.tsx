@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { applyExamCalendar, importStartDate, needsImport } from './calendar/deadlines.ts'
-import { examCalendarId, fetchCalendarEvents } from './calendar/fetchEvents.ts'
+import { applyCalendars, importStartDate, needsImport } from './calendar/deadlines.ts'
+import { fetchAllCalendars } from './calendar/fetchEvents.ts'
 import { todayInJapan } from './domain/date.ts'
 import { errorText } from './domain/errorText.ts'
 import type { PlannerData } from './domain/plannerData.ts'
@@ -51,9 +51,10 @@ function App() {
     setImportState({ isRunning: true, error: null })
     try {
       const from = importStartDate(todayInJapan())
-      const events = await fetchCalendarEvents(examCalendarId, calendarApiKey, from)
-      if (latest.current) await save(applyExamCalendar(latest.current, events, new Date()))
-      setImportState({ isRunning: false, error: null })
+      const { events, errors } = await fetchAllCalendars(calendarApiKey, from)
+      const importedAt = errors.length === 0 ? new Date() : null
+      if (latest.current) await save(applyCalendars(latest.current, events, importedAt))
+      setImportState({ isRunning: false, error: errors.length === 0 ? null : errors.join(' ') })
     } catch (reason) {
       setImportState({ isRunning: false, error: errorText(reason) })
     }

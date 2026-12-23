@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { applyExamCalendar } from '../calendar/deadlines.ts'
+import { applyCalendars } from '../calendar/deadlines.ts'
 import { sampleEvents } from '../calendar/sampleEvents.ts'
 import type { GradeRecord } from '../gradeImport/parseGradePage.ts'
 import { applyImport } from '../gradeImport/reconcile.ts'
@@ -42,7 +42,7 @@ const registered = applyImport(emptyPlannerData, codes.map(record), {
   arrivals: Object.fromEntries(codes.map((code) => [code, other])),
   removedCodes: [],
 })
-const initial = applyExamCalendar(importSyllabus(registered, sampleSyllabus), sampleEvents, new Date())
+const initial = applyCalendars(importSyllabus(registered, sampleSyllabus), { examCalendar: sampleEvents }, new Date())
 
 const subjectOf = (data: PlannerData) => data.subjects.find((s) => s.code === 'ZB03')!
 const allChoicesOf = (data: PlannerData, date: DateString = today) =>

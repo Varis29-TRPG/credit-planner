@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { applyExamCalendar } from '../calendar/deadlines.ts'
+import { applyCalendars } from '../calendar/deadlines.ts'
 import { sampleEvents } from '../calendar/sampleEvents.ts'
 import type { DateString } from '../domain/date.ts'
 import { emptyPlannerData, type PlannerData } from '../domain/plannerData.ts'
@@ -49,7 +49,7 @@ const other = { arrival: 'other', earliestExamPeriod: null, availableFrom: null 
 const decisions = { sides: {}, arrivals: { ZB02: other, ZB03: other }, removedCodes: [] }
 const registered = applyImport(emptyPlannerData, [record('ZB02'), record('ZB03')], decisions)
 /** ZB02は記述式（提出方法は未設定）、ZB03は解答選択式（Web） */
-const base = applyExamCalendar(importSyllabus(registered, sampleSyllabus), sampleEvents, new Date())
+const base = applyCalendars(importSyllabus(registered, sampleSyllabus), { examCalendar: sampleEvents }, new Date())
 
 const subjectOf = (data: PlannerData, code = 'ZB03') => data.subjects.find((s) => s.code === code)!
 const reportOf = (data: PlannerData, code = 'ZB03') => data.reports.find((r) => r.id === `${code}:basic`)!

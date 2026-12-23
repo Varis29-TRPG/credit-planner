@@ -40,8 +40,14 @@ export function formatExamPeriod(period: Period): string {
 
 /** 保存してあるIDから、画面に出す名前を作る */
 export function formatPeriodId(id: PeriodId): string {
-  const [kind, fiscalYear, label] = id.split(':')
-  return formatExamPeriod(createPeriod(kind as PeriodKind, Number(fiscalYear), label))
+  const [kind, year, label] = id.split(':')
+  const fiscalYear = Number(year)
+  if (kind === 'inetTerm') return `${fiscalYear}年度${label}`
+  if (kind === 'schoolingMonth') {
+    // 1〜3月は年度の翌年
+    return `${Number.parseInt(label, 10) <= 3 ? fiscalYear + 1 : fiscalYear}年${label}`
+  }
+  return formatExamPeriod(createPeriod(kind as PeriodKind, fiscalYear, label))
 }
 
 /** 試験期・学期の年度。例：'exam:2026:2月期' は2026 */

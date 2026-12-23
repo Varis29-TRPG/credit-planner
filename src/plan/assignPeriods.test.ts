@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { applyExamCalendar } from '../calendar/deadlines.ts'
+import { applyCalendars } from '../calendar/deadlines.ts'
 import type { GoogleEvent } from '../calendar/parseEvents.ts'
 import { sampleEvents } from '../calendar/sampleEvents.ts'
 import { addBlockedDay } from '../domain/blockedDays.ts'
@@ -81,7 +81,7 @@ function setUp(count: number, changes: Record<string, Partial<Subject>> = {}, st
     arrivals: Object.fromEntries(codes.map((code) => [code, other])),
     removedCodes: [],
   })
-  const data = applyExamCalendar(importSyllabus(registered, syllabus), [...spring, ...sampleEvents], new Date())
+  const data = applyCalendars(importSyllabus(registered, syllabus), { examCalendar: [...spring, ...sampleEvents] }, new Date())
   return Object.entries(changes).reduce((d, [code, change]) => updateSubject(d, code, change), data)
 }
 const periodOf = (data: PlannerData, code = 'ZD01') => data.subjects.find((s) => s.code === code)?.plannedPeriod

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { applyExamCalendar } from '../calendar/deadlines.ts'
+import { applyCalendars } from '../calendar/deadlines.ts'
 import { sampleEvents } from '../calendar/sampleEvents.ts'
 import type { DateString } from '../domain/date.ts'
 import { emptyPlannerData, type PlannerData } from '../domain/plannerData.ts'
@@ -52,7 +52,7 @@ const registered = applyImport(emptyPlannerData, ['ZB02', 'ZB03'].map(record), {
   removedCodes: [],
 })
 /** ZB02は記述式（提出方法は未設定）、ZB03は解答選択式（Web） */
-const base = applyExamCalendar(importSyllabus(registered, sampleSyllabus), sampleEvents, now)
+const base = applyCalendars(importSyllabus(registered, sampleSyllabus), { examCalendar: sampleEvents }, now)
 const trialDone = setWebTrialDone(base, true)
 const planned = setExamPeriod(trialDone, 'ZB03', february)
 const ready = updateReport(planned, 'ZB03:basic', { status: 'passed' })

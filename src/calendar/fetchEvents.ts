@@ -1,9 +1,15 @@
 /** Google Calendar APIから、大学の公開カレンダーの予定を取ってくる */
 import type { DateString } from '../domain/date.ts'
+import { errorText } from '../domain/errorText.ts'
+import { universityCalendarLabels, type UniversityCalendar } from '../domain/university.ts'
 import type { GoogleEvent } from './parseEvents.ts'
 
-/** 大学が公開している「科目修得試験」のカレンダー */
-export const examCalendarId = 'j10n38377tbbmt0ga0htbaojk4@group.calendar.google.com'
+/** 大学が公開しているカレンダーの場所 */
+const calendarIds: Record<UniversityCalendar, string> = {
+  examCalendar: 'j10n38377tbbmt0ga0htbaojk4@group.calendar.google.com',
+  inetCalendar: 'vceik29ugmjol5rctehqshfhho@group.calendar.google.com',
+  schoolingCalendar: 'lh7pbt8tvnv1iivet8qprpqeuk@group.calendar.google.com',
+}
 
 interface EventsPage {
   items: GoogleEvent[]
@@ -60,4 +66,29 @@ export async function fetchCalendarEvents(
     pageToken = page.nextPageToken
   } while (pageToken)
   return events
+}
+
+export interface FetchedCalendars {
+  events: Partial<Record<UniversityCalendar, GoogleEvent[]>>
+  /** 読み込めなかったカレンダーと、その理由 */
+  errors: string[]
+}
+
+/** 全部のカレンダーを取ってくる。1つが失敗しても、読めたものは使えるようにする */
+export async function fetchAllCalendars(
+  apiKey: string | undefined,
+  from: DateString,
+  fetcher?: typeof fetch,
+): Promise<FetchedCalendars> {
+  const calendars = Object.keys(calendarIds) as UniversityCalendar[]
+  const results = await Promise.allSettled(
+    calendars.map((calendar) => fetchCalendarEvents(calendarIds[calendar], apiKey, from, fetcher)),
+  )
+  const fetched: FetchedCalendars = { events: {}, errors: [] }
+  results.forEach((result, index) => {
+    const calendar = calendars[index]
+    if (result.status === 'fulfilled') fetched.events[calendar] = result.value
+    else fetched.errors.push(`${universityCalendarLabels[calendar]}：${errorText(result.reason)}`)
+  })
+  return fetched
 }

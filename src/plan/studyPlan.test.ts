@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { applyExamCalendar } from '../calendar/deadlines.ts'
+import { applyCalendars } from '../calendar/deadlines.ts'
 import { sampleEvents } from '../calendar/sampleEvents.ts'
 import { addBlockedDay } from '../domain/blockedDays.ts'
 import type { DateString } from '../domain/date.ts'
@@ -42,7 +42,7 @@ const registered = applyImport(
   [record('ZB01', 4), record('ZB02', 2), record('ZB03', 2)],
   { sides: {}, arrivals: { ZB01: other, ZB02: other, ZB03: other }, removedCodes: [] },
 )
-const initial = applyExamCalendar(importSyllabus(registered, sampleSyllabus), sampleEvents, new Date())
+const initial = applyCalendars(importSyllabus(registered, sampleSyllabus), { examCalendar: sampleEvents }, new Date())
 
 /** 2月期：リポート締切は12月8日、目標は12月1日、試験は2月5〜11日 */
 const february: PeriodId = 'exam:2026:2月期'
