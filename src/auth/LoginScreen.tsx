@@ -1,6 +1,7 @@
-/** ログイン（仕様書 S-08）。デモ表示への切り替えは、フェーズ5で足す */
+/** ログイン（仕様書 S-08） */
 import { useState } from 'react'
 import { errorText } from '../domain/errorText.ts'
+import { openDemo } from '../demo/demoMode.ts'
 import type { AuthService } from './authService.ts'
 
 export function LoginScreen({ auth }: { auth: AuthService }) {
@@ -22,9 +23,20 @@ export function LoginScreen({ auth }: { auth: AuthService }) {
     <main>
       <h1>単位管理アプリ</h1>
       <p>通信制大学の学習計画を、締切から逆算して「今日やること」にするアプリです。</p>
-      <button type="button" className="primary" disabled={isWorking} onClick={() => void signIn()}>
-        Googleアカウントでログイン
-      </button>
+      <div className="actions">
+        <button
+          type="button"
+          className="primary"
+          disabled={isWorking}
+          onClick={() => void signIn()}
+        >
+          Googleアカウントでログイン
+        </button>
+        <button type="button" onClick={openDemo}>
+          デモを見る（ログイン不要）
+        </button>
+      </div>
+      <p className="note">デモは架空のデータで動きます。変えた内容は、どこにも保存しません。</p>
       {error !== null && (
         <p role="alert" className="alert">
           {error}

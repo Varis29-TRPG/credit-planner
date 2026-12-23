@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { applyCalendars, importStartDate, needsImport } from './calendar/deadlines.ts'
-import { fetchAllCalendars } from './calendar/fetchEvents.ts'
-import { todayInJapan } from './domain/date.ts'
+import { fetchAllCalendars, type FetchedCalendars } from './calendar/fetchEvents.ts'
+import { todayInJapan, type DateString } from './domain/date.ts'
 import { errorText } from './domain/errorText.ts'
 import type { PlannerData } from './domain/plannerData.ts'
 import { assignPeriods, findPeriodChanges, type PeriodChange } from './plan/assignPeriods.ts'
@@ -18,6 +18,8 @@ import type { PlannerStore } from './storage/plannerStore.ts'
 
 const calendarApiKey = import.meta.env.VITE_GOOGLE_CALENDAR_API_KEY
 
+const fetchUniversityCalendars = (from: DateString) => fetchAllCalendars(calendarApiKey, from)
+
 const screenLabels = {
   today: '今日',
   subjects: '科目一覧',
@@ -31,9 +33,18 @@ interface Props {
   store: PlannerStore
   /** ログインして使っているときだけ渡す */
   onSignOut?: () => Promise<void>
+  /** 大学のカレンダーを取ってくる。デモでは、架空の日程に差し替える */
+  fetchCalendars?: (from: DateString) => Promise<FetchedCalendars>
+  /** 成績の取り込みを試すための、架空の成績ページ。デモのときだけ渡す */
+  sampleGradePage?: string
 }
 
-function App({ store, onSignOut }: Props) {
+function App({
+  store,
+  onSignOut,
+  fetchCalendars = fetchUniversityCalendars,
+  sampleGradePage,
+}: Props) {
   const [data, setData] = useState<PlannerData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [screen, setScreen] = useState<Screen>('today')
@@ -81,14 +92,14 @@ function App({ store, onSignOut }: Props) {
     setImportState({ isRunning: true, error: null })
     try {
       const from = importStartDate(todayInJapan())
-      const { events, errors } = await fetchAllCalendars(calendarApiKey, from)
+      const { events, errors } = await fetchCalendars(from)
       const importedAt = errors.length === 0 ? new Date() : null
       if (latest.current) await save(applyCalendars(latest.current, events, importedAt))
       setImportState({ isRunning: false, error: errors.length === 0 ? null : errors.join(' ') })
     } catch (reason) {
       setImportState({ isRunning: false, error: errorText(reason) })
     }
-  }, [save])
+  }, [fetchCalendars, save])
 
   useEffect(() => {
     store.load().then(
@@ -232,7 +243,7 @@ function App({ store, onSignOut }: Props) {
               onChange={saveChange}
             />
           )}
-          {screen === 'import' && <ImportScreen data={data} onSave={save} />}
+          {screen === 'import' && <ImportScreen data={data} onSave={save} sampleGradePage={sampleGradePage} />}
         </>
       )}
     </main>

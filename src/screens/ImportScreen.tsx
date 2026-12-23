@@ -11,6 +11,8 @@ import { SyllabusSection } from './SyllabusSection.tsx'
 interface Props {
   data: PlannerData
   onSave: (data: PlannerData) => Promise<void>
+  /** 架空の成績ページ。デモのときだけ渡す */
+  sampleGradePage?: string
 }
 
 interface Parsed {
@@ -18,17 +20,20 @@ interface Parsed {
   issues: string[]
 }
 
-export function ImportScreen({ data, onSave }: Props) {
+export function ImportScreen({ data, onSave, sampleGradePage }: Props) {
   const [parsed, setParsed] = useState<Parsed | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [registered, setRegistered] = useState(false)
 
-  const handlePaste = (event: ClipboardEvent) => {
-    event.preventDefault()
+  const readPage = (html: string) => {
     setRegistered(false)
-    const result = readGradePage(event.clipboardData.getData('text/html'))
+    const result = readGradePage(html)
     setError(result.ok ? null : result.message)
     setParsed(result.ok ? result : null)
+  }
+  const handlePaste = (event: ClipboardEvent) => {
+    event.preventDefault()
+    readPage(event.clipboardData.getData('text/html'))
   }
 
   const handleRegister = async (next: PlannerData) => {
@@ -58,13 +63,18 @@ export function ImportScreen({ data, onSave }: Props) {
               onChange={() => setError('文字の入力では登録できません。表をコピーして貼り付けてください。')}
               onPaste={handlePaste}
             />
+            {sampleGradePage !== undefined && (
+              <button type="button" onClick={() => readPage(sampleGradePage)}>
+                見本の成績ページを読み込む
+              </button>
+            )}
             {error !== null && (
               <p role="alert" className="alert">
                 {error}
               </p>
             )}
             <p className="note">
-              このアプリは大学のサイトに接続しません。読み取るのは、ここに貼り付けた内容だけです。記録は、このブラウザの中にだけ保存します。
+              このアプリは大学のサイトに接続しません。読み取るのは、ここに貼り付けた内容だけです。
             </p>
           </>
         ) : (
