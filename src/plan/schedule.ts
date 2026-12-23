@@ -14,13 +14,13 @@ export interface ScheduleItem {
 /** 小数の足し算の誤差で、ちょうど上限の日が「超えた」とならないようにする */
 const tolerance = 1e-9
 
-/** その日に出す作業を、順番どおりに選ぶ。items は出す順に並んでいること */
+/** その日に出す作業を、順番どおりに選ぶ。items は目標日が早い順に並んでいること */
 function pickForDay(items: ScheduleItem[], day: DateString, dailyMax: number): ScheduleItem[] {
   const available = items.filter((item) => item.availableFrom <= day)
   // 目標日ごとに、間に合わせるのに必要な1日の数を計算し、一番多いものに合わせる
-  const needed = available.map(({ goal }) => {
+  const needed = available.map(({ goal }, index) => {
     const days = Math.max(1, daysBetween(day, goal) + 1)
-    return Math.ceil(available.filter((item) => item.goal <= goal).length / days)
+    return Math.ceil((index + 1) / days)
   })
   const count = Math.max(1, ...needed)
 

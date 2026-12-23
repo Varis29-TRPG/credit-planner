@@ -110,6 +110,19 @@ export function setExamPeriod(
   code: string,
   period: PeriodId | null,
 ): PlannerData {
+  return mapSubject(planExamPeriod(data, code, period), code, (subject) => ({
+    ...subject,
+    periodFixed: period !== null,
+    ...(period !== null && { route: 'reportAndExam' as const, routeFixed: true }),
+  }))
+}
+
+/** 受ける試験期を入れ、予定の試験の記録と「試験を受ける」作業をそろえる */
+export function planExamPeriod(
+  data: PlannerData,
+  code: string,
+  period: PeriodId | null,
+): PlannerData {
   // まだ受けていない試験の予定だけを入れ替え、前に受けた結果は残す
   const exams = data.exams.filter((exam) => exam.subjectCode !== code || exam.status !== 'planned')
   const id = period && examId(code, period)
@@ -119,8 +132,6 @@ export function setExamPeriod(
   const next = mapSubject({ ...data, exams }, code, (subject) => ({
     ...subject,
     plannedPeriod: period,
-    periodFixed: period !== null,
-    ...(period !== null && { route: 'reportAndExam' as const, routeFixed: true }),
   }))
   return refreshStatus(
     {

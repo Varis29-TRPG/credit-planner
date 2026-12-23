@@ -36,7 +36,7 @@ const later = (a: DateString, b: DateString) => (a > b ? a : b)
 const isHandledToday = (task: StudyTask, today: DateString) =>
   task.doneDate === today || task.postponedOn === today
 
-function hasSubmittedAll(data: PlannerData, subject: Subject): boolean {
+export function hasSubmittedAll(data: PlannerData, subject: Subject): boolean {
   return requiredReportTypes(subject.credits).every((type) =>
     data.reports.some(
       (report) =>
@@ -47,13 +47,20 @@ function hasSubmittedAll(data: PlannerData, subject: Subject): boolean {
   )
 }
 
+export interface PlanItem extends ScheduleItem {
+  subjectCode: string
+  /** 本当の締切。目標日を過ぎても、ここまでなら間に合う */
+  limit: DateString
+}
+
 interface SubjectPlan {
-  items: ScheduleItem[]
+  items: PlanItem[]
   examDate: { task: StudyTask; date: DateString } | null
   problem: string | null
 }
 
-function planSubject(
+/** 計画している試験期の締切に合わせて、1科目分の作業の目標日を決める */
+export function planSubject(
   data: PlannerData,
   subject: Subject,
   deadlines: PeriodDeadlines | undefined,
@@ -87,9 +94,12 @@ function planSubject(
 
   const bufferedGoal = addDays(reportDeadline.end, -data.settings.bufferDays)
   const reportGoal = bufferedGoal >= today ? bufferedGoal : reportDeadline.end
+  const dayBeforeExam = addDays(examPeriod.start, -1)
   const items = open.map((task, index) => ({
     id: task.id,
-    goal: index <= lastReport ? reportGoal : addDays(examPeriod.start, -1),
+    subjectCode: subject.code,
+    goal: index <= lastReport ? reportGoal : dayBeforeExam,
+    limit: index <= lastReport ? reportDeadline.end : dayBeforeExam,
     availableFrom: subject.availableFrom ?? today,
     weight: subject.credits / studyTasks.length,
   }))
@@ -112,13 +122,17 @@ function planSubject(
   }
 }
 
-export function buildStudyPlan(data: PlannerData, today: DateString): StudyPlan {
-  const deadlines = new Map(
+/** 試験期ごとの締切（仮のものを含む） */
+export const findDeadlines = (data: PlannerData, today: DateString) =>
+  new Map(
     groupByExamPeriod(withTentativeEvents(data.calendarEvents, today)).map((group) => [
       group.period,
       group,
     ]),
   )
+
+export function buildStudyPlan(data: PlannerData, today: DateString): StudyPlan {
+  const deadlines = findDeadlines(data, today)
   const subjects = new Map(data.subjects.map((subject) => [subject.code, subject]))
   const tasks = new Map(data.tasks.map((task) => [task.id, task]))
   const toTodayTask = (task: StudyTask): TodayTask[] => {
@@ -127,7 +141,7 @@ export function buildStudyPlan(data: PlannerData, today: DateString): StudyPlan 
   }
   const problems: string[] = []
   const tentativePeriods = new Set<string>()
-  const items: ScheduleItem[] = []
+  const items: PlanItem[] = []
   const examDates: { task: StudyTask; date: DateString }[] = []
 
   for (const subject of data.subjects) {

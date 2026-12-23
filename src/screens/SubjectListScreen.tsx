@@ -113,7 +113,7 @@ function SubjectCard({ subject, onSelect, textbookTitle }: SubjectCardProps) {
     `取り方：${routeLabels[subject.route]}`,
     isFinished
       ? subject.grade && `評価：${gradeLabels[subject.grade]}`
-      : `試験期：${subject.plannedPeriod ? formatPeriodId(subject.plannedPeriod) : '未定'}`,
+      : `試験期：${subject.plannedPeriod ? formatPeriodId(subject.plannedPeriod) : '未定'}${subject.periodFixed ? '（自分で決定）' : ''}`,
   ]
   return (
     <li className="card">

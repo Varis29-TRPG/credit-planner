@@ -32,7 +32,13 @@ export function ExamPeriodSection({ data, subject, onChange }: Props) {
             )
           }
         >
-          <option value="">まだ決めない（アプリに任せる）</option>
+          <option value="">
+            アプリに任せる
+            {!subject.periodFixed &&
+              (subject.plannedPeriod
+                ? `（今の計画：${formatPeriodId(subject.plannedPeriod)}）`
+                : '（今は計画に入っていません）')}
+          </option>
           {choices.map(({ period, problems }) => (
             <option key={period} value={period}>
               {formatPeriodId(period)}
@@ -41,7 +47,7 @@ export function ExamPeriodSection({ data, subject, onChange }: Props) {
           ))}
         </select>
       </label>
-      {selected && selected.problems.length > 0 && (
+      {subject.periodFixed && selected && selected.problems.length > 0 && (
         <div className="alert">
           <p>{formatPeriodId(selected.period)}では受けられないおそれがあります。</p>
           <ul>

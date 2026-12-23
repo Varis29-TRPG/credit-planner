@@ -4,8 +4,10 @@ import { examCalendarId, fetchCalendarEvents } from './calendar/fetchEvents.ts'
 import { todayInJapan } from './domain/date.ts'
 import { errorText } from './domain/errorText.ts'
 import type { PlannerData } from './domain/plannerData.ts'
+import { assignPeriods, findPeriodChanges, type PeriodChange } from './plan/assignPeriods.ts'
 import { DeadlineScreen, type ImportState } from './screens/DeadlineScreen.tsx'
 import { ImportScreen } from './screens/ImportScreen.tsx'
+import { PlanChanges } from './screens/PlanChanges.tsx'
 import { SubjectDetailScreen } from './screens/SubjectDetailScreen.tsx'
 import { SubjectListScreen } from './screens/SubjectListScreen.tsx'
 import { TodayScreen } from './screens/TodayScreen.tsx'
@@ -28,14 +30,19 @@ function App() {
   const [screen, setScreen] = useState<Screen>('today')
   const [selectedCode, setSelectedCode] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [planChanges, setPlanChanges] = useState<PeriodChange[]>([])
   const [importState, setImportState] = useState<ImportState>({ isRunning: false, error: null })
   // 締切を読み込んでいる間に記録が変わっても、古い記録で上書きしないように最新を持っておく
   const latest = useRef<PlannerData | null>(null)
 
+  /** 計画を組み直してから保存する。記録や締切を変える操作は、必ずここを通す */
   const save = useCallback(async (next: PlannerData) => {
-    await store.save(next)
-    latest.current = next
-    setData(next)
+    const planned = assignPeriods(next, todayInJapan())
+    await store.save(planned)
+    const changes = findPeriodChanges(next, planned)
+    if (changes.length > 0) setPlanChanges(changes)
+    latest.current = planned
+    setData(planned)
   }, [])
 
   const importDeadlines = useCallback(async () => {
@@ -52,14 +59,16 @@ function App() {
 
   useEffect(() => {
     store.load().then(
-      (loaded) => {
+      async (loaded) => {
         latest.current = loaded
         setData(loaded)
+        // 日付が進んだだけでも計画は変わるので、開いたときにも組み直す
+        await save(loaded).catch((reason: unknown) => setSaveError(errorText(reason)))
         if (needsImport(loaded)) void importDeadlines()
       },
       (reason: unknown) => setError(errorText(reason)),
     )
-  }, [importDeadlines])
+  }, [importDeadlines, save])
 
   /** 画面での1つ1つの変更を保存する。失敗したら、画面の表示も変えずに知らせる */
   const saveChange = (next: PlannerData) => {
@@ -103,12 +112,12 @@ function App() {
               変更を保存できませんでした。{saveError}
             </p>
           )}
+          <PlanChanges changes={planChanges} onClose={() => setPlanChanges([])} />
           {screen === 'today' && (
             <TodayScreen
               data={data}
               onChange={saveChange}
               onSelect={(code) => openScreen('subjects', code)}
-              onOpenList={() => openScreen('subjects')}
             />
           )}
           {screen === 'subjects' && !selected && (
