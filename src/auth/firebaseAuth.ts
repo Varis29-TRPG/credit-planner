@@ -1,5 +1,5 @@
 /** Firebase Authenticationを使ったログイン */
-import { initializeApp } from 'firebase/app'
+import type { FirebaseApp } from 'firebase/app'
 import {
   getAuth,
   GoogleAuthProvider,
@@ -9,10 +9,9 @@ import {
 } from 'firebase/auth'
 import type { AuthService } from './authService.ts'
 import { describeAuthError } from './authError.ts'
-import type { FirebaseConfig } from './firebaseConfig.ts'
 
-export function createFirebaseAuth(config: FirebaseConfig): AuthService {
-  const auth = getAuth(initializeApp(config))
+export function createFirebaseAuth(app: FirebaseApp): AuthService {
+  const auth = getAuth(app)
   auth.languageCode = 'ja'
   return {
     observe: (onChange) =>

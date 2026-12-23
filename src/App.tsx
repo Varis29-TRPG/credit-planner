@@ -13,9 +13,8 @@ import { SubjectDetailScreen } from './screens/SubjectDetailScreen.tsx'
 import { SubjectListScreen } from './screens/SubjectListScreen.tsx'
 import { TodayScreen } from './screens/TodayScreen.tsx'
 import { YearPlanScreen } from './screens/YearPlanScreen.tsx'
-import { createBrowserStore } from './storage/browserStore.ts'
+import type { PlannerStore } from './storage/plannerStore.ts'
 
-const store = createBrowserStore(localStorage)
 const calendarApiKey = import.meta.env.VITE_GOOGLE_CALENDAR_API_KEY
 
 const screenLabels = {
@@ -28,11 +27,12 @@ const screenLabels = {
 type Screen = keyof typeof screenLabels
 
 interface Props {
+  store: PlannerStore
   /** ログインして使っているときだけ渡す */
   onSignOut?: () => Promise<void>
 }
 
-function App({ onSignOut }: Props) {
+function App({ store, onSignOut }: Props) {
   const [data, setData] = useState<PlannerData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [screen, setScreen] = useState<Screen>('today')
@@ -44,16 +44,37 @@ function App({ onSignOut }: Props) {
   const [importState, setImportState] = useState<ImportState>({ isRunning: false, error: null })
   // 締切を読み込んでいる間に記録が変わっても、古い記録で上書きしないように最新を持っておく
   const latest = useRef<PlannerData | null>(null)
+  /** 保存できていると分かっている記録。保存に失敗したら、ここに戻す */
+  const lastSaved = useRef<PlannerData | null>(null)
 
   /** 計画を組み直してから保存する。記録や締切を変える操作は、必ずここを通す */
-  const save = useCallback(async (next: PlannerData) => {
-    const planned = assignPeriods(next, todayInJapan())
-    await store.save(planned)
-    const changes = findPeriodChanges(next, planned)
-    if (changes.length > 0) setPlanChanges(changes)
-    latest.current = planned
-    setData(planned)
-  }, [])
+  const save = useCallback(
+    async (next: PlannerData) => {
+      const planned = assignPeriods(next, todayInJapan())
+      const changes = findPeriodChanges(next, planned)
+      if (changes.length > 0) setPlanChanges(changes)
+      // 保存が終わる前に次の操作をしても、前の操作が消えないように、先に画面へ反映する
+      latest.current = planned
+      setData(planned)
+      try {
+        await store.save(planned)
+        lastSaved.current = planned
+      } catch (reason) {
+        // 保存できなかった内容を、保存できたように見せ続けない。
+        // このあとに別の操作をしていたら、その内容に含まれているので、そちらの保存に任せる
+        if (latest.current === planned) {
+          const saved = await store.load().catch(() => lastSaved.current)
+          if (saved) {
+            lastSaved.current = saved
+            latest.current = saved
+            setData(saved)
+          }
+        }
+        throw reason
+      }
+    },
+    [store],
+  )
 
   const importDeadlines = useCallback(async () => {
     setImportState({ isRunning: true, error: null })
@@ -72,16 +93,33 @@ function App({ onSignOut }: Props) {
     store.load().then(
       async (loaded) => {
         latest.current = loaded
+        lastSaved.current = loaded
         setData(loaded)
-        // 日付が進んだだけでも計画は変わるので、開いたときにも組み直す
-        await save(loaded).catch((reason: unknown) => setSaveError(errorText(reason)))
+        // 日付が進んだだけでも計画は変わるので、開いたときにも組み直す。変わらなければ保存しない
+        if (assignPeriods(loaded, todayInJapan()) !== loaded) {
+          await save(loaded).catch((reason: unknown) => setSaveError(errorText(reason)))
+        }
         if (needsImport(loaded)) void importDeadlines()
       },
       (reason: unknown) => setError(errorText(reason)),
     )
-  }, [importDeadlines, save])
+  }, [importDeadlines, save, store])
 
-  /** 画面での1つ1つの変更を保存する。失敗したら、画面の表示も変えずに知らせる */
+  // ほかの端末で変えた内容を、開いたままの画面にも出す
+  useEffect(
+    () =>
+      store.subscribe?.(
+        (next) => {
+          latest.current = next
+          lastSaved.current = next
+          setData(next)
+        },
+        (reason) => setSaveError(errorText(reason)),
+      ),
+    [store],
+  )
+
+  /** 画面での1つ1つの変更を保存する。失敗したら、画面を保存できている記録に戻して知らせる */
   const saveChange = (next: PlannerData) => {
     save(next).then(
       () => setSaveError(null),
