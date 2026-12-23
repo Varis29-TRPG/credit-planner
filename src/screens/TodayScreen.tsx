@@ -5,12 +5,12 @@ import { formatPeriodId } from '../domain/period.ts'
 import type { PlannerData } from '../domain/plannerData.ts'
 import { postponeTask, resumeTask, setTaskStatus } from '../domain/subjectEdit.ts'
 import { summarizeCredits } from '../domain/subjectSummary.ts'
-import { findUnplacedSubjects } from '../plan/assignPeriods.ts'
 import { findNearestDeadline } from '../plan/nearestDeadline.ts'
 import { buildStudyPlan, type TodayTask } from '../plan/studyPlan.ts'
 import { findSyllabusEntry } from '../syllabus/studyTasks.ts'
 import { describeTarget } from './creditText.ts'
 import { formatDate } from './eventText.ts'
+import { UnplacedSubjects } from './UnplacedSubjects.tsx'
 
 interface Props {
   data: PlannerData
@@ -24,7 +24,6 @@ export function TodayScreen({ data, onChange, onSelect }: Props) {
   const fiscalYear = fiscalYearOf(today)
   const plan = buildStudyPlan(data, today)
   const isAllDone = plan.today.every(({ task }) => task.status === 'done')
-  const unplaced = findUnplacedSubjects(data)
 
   const renderTask = (item: TodayTask) => (
     <TaskCard
@@ -82,25 +81,11 @@ export function TodayScreen({ data, onChange, onSelect }: Props) {
           は、締切がまだ発表されていないので、前の年から推定した仮の日付で計画しています。
         </p>
       )}
-      {unplaced.length > 0 && (
-        <details className="notice">
-          <summary>計画に入れられない科目が{unplaced.length}科目あります</summary>
-          <ul>
-            {unplaced.map(({ subject, reason }) => (
-              <li key={subject.code}>
-                <button type="button" className="link" onClick={() => onSelect(subject.code)}>
-                  {subject.name ?? subject.shortName}
-                </button>
-                ：{reason}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      <UnplacedSubjects data={data} onSelect={onSelect} />
       {data.subjects.length > 0 && (
         <p>
           {describeTarget(
-            summarizeCredits(data.subjects, data.reports, fiscalYear),
+            summarizeCredits(data.subjects, data, fiscalYear),
             fiscalYear,
             data.settings.targetCredits[fiscalYear],
           )}

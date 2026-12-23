@@ -3,6 +3,8 @@ import type { Report, Subject } from './records.ts'
 import { createReport } from './reports.ts'
 import { findUnknownCompletions, groupSubjects, summarizeCredits } from './subjectSummary.ts'
 
+const noRecords = { reports: [], exams: [] }
+
 const subject = (code: string, changes: Partial<Subject>): Subject => ({
   code,
   name: null,
@@ -46,14 +48,14 @@ test('進行中・未着手・修得済みに分け、登録した順のまま�
 })
 
 test('単位を集計する。足すと全科目の単位数になる', () => {
-  const summary = summarizeCredits(subjects, [], 2026)
+  const summary = summarizeCredits(subjects, noRecords, 2026)
   expect(summary).toMatchObject({ earned: 5, waiting: 6, remaining: 6 })
   expect(summary.earned + summary.waiting + summary.remaining).toBe(17)
 })
 
 test('今年度の修得は4月からを数え、修得日が分からない科目は別に数える', () => {
-  expect(summarizeCredits(subjects, [], 2026)).toMatchObject({ earnedThisYear: 2 })
-  expect(findUnknownCompletions(subjects, [], 2026).map((s) => s.code)).toEqual(['Z3'])
+  expect(summarizeCredits(subjects, noRecords, 2026)).toMatchObject({ earnedThisYear: 2 })
+  expect(findUnknownCompletions(subjects, noRecords, 2026).map((s) => s.code)).toEqual(['Z3'])
 })
 
 test('今年度に修得した印を付けた科目は数え、それより前の科目は「不明」から外す', () => {
@@ -61,9 +63,9 @@ test('今年度に修得した印を付けた科目は数え、それより前�
     subject('Z1', { status: 'completed', completionMark: { fiscalYear: 2026, isInYear: true } }),
     subject('Z2', { status: 'completed', completionMark: { fiscalYear: 2026, isInYear: false } }),
   ]
-  expect(summarizeCredits(marked, [], 2026)).toMatchObject({ earnedThisYear: 2 })
+  expect(summarizeCredits(marked, noRecords, 2026)).toMatchObject({ earnedThisYear: 2 })
   // 次の年度になったら、どちらも今年度の分には数えない
-  expect(summarizeCredits(marked, [], 2027)).toMatchObject({ earnedThisYear: 0 })
+  expect(summarizeCredits(marked, noRecords, 2027)).toMatchObject({ earnedThisYear: 0 })
 })
 
 test('リポートの合格日が今年度なら、印がなくても今年度の修得と数える', () => {
@@ -74,13 +76,23 @@ test('リポートの合格日が今年度なら、印がなくても今年度�
     passedDate,
   })
   const reports = [report('Z1', '2026-04-10'), report('Z2', '2026-03-31')]
-  expect(summarizeCredits(target, reports, 2026).earnedThisYear).toBe(2)
+  expect(summarizeCredits(target, { reports, exams: [] }, 2026).earnedThisYear).toBe(2)
   // 前の年度に合格したリポートだけでは、いつ修得したかは決まらない
-  expect(findUnknownCompletions(target, reports, 2026).map((s) => s.code)).toEqual(['Z2'])
+  expect(findUnknownCompletions(target, { reports, exams: [] }, 2026).map((s) => s.code)).toEqual(['Z2'])
+})
+
+test('合格した試験の期から、修得した年度を決める', () => {
+  const target = [subject('Z1', { status: 'completed' })]
+  const exams = [
+    { id: 'x', subjectCode: 'Z1', kind: 'creditExam', period: 'exam:2026:2月期', status: 'passed' } as const,
+  ]
+  expect(summarizeCredits(target, { reports: [], exams }, 2026).earnedThisYear).toBe(2)
+  expect(summarizeCredits(target, { reports: [], exams }, 2027).earnedThisYear).toBe(0)
+  expect(findUnknownCompletions(target, { reports: [], exams }, 2026)).toEqual([])
 })
 
 test('科目がなければ、すべて0', () => {
-  expect(summarizeCredits([], [], 2026)).toEqual({
+  expect(summarizeCredits([], noRecords, 2026)).toEqual({
     earned: 0,
     waiting: 0,
     remaining: 0,

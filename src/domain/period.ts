@@ -43,3 +43,6 @@ export function formatPeriodId(id: PeriodId): string {
   const [kind, fiscalYear, label] = id.split(':')
   return formatExamPeriod(createPeriod(kind as PeriodKind, Number(fiscalYear), label))
 }
+
+/** 試験期・学期の年度。例：'exam:2026:2月期' は2026 */
+export const fiscalYearOfPeriod = (id: PeriodId): number => Number(id.split(':')[1])

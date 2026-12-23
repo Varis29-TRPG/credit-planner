@@ -36,7 +36,7 @@ export function SubjectListScreen({ data, onSelect, onChange }: Props) {
     <section>
       <h2>科目一覧</h2>
       <Summary
-        summary={summarizeCredits(data.subjects, data.reports, fiscalYear)}
+        summary={summarizeCredits(data.subjects, data, fiscalYear)}
         fiscalYear={fiscalYear}
         target={data.settings.targetCredits[fiscalYear]}
       />

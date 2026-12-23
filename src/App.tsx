@@ -138,7 +138,13 @@ function App() {
               onBack={() => openScreen('subjects')}
             />
           )}
-          {screen === 'plan' && <YearPlanScreen data={data} onChange={saveChange} />}
+          {screen === 'plan' && (
+            <YearPlanScreen
+              data={data}
+              onChange={saveChange}
+              onSelect={(code) => openScreen('subjects', code)}
+            />
+          )}
           {screen === 'deadlines' && (
             <DeadlineScreen
               data={data}

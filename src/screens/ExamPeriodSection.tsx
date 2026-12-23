@@ -2,11 +2,11 @@
 import { requiredEventLabels, requiredExamEvents } from '../calendar/deadlines.ts'
 import { todayInJapan } from '../domain/date.ts'
 import { listExamPeriodChoices } from '../domain/examPeriodChoice.ts'
-import { formatPeriodId, type PeriodId } from '../domain/period.ts'
+import { formatPeriodId } from '../domain/period.ts'
 import type { PlannerData } from '../domain/plannerData.ts'
 import type { Subject } from '../domain/records.ts'
 import { maxExamsPerPeriod } from '../domain/settings.ts'
-import { setExamPeriod } from '../domain/subjectEdit.ts'
+import { ExamPeriodSelect } from './ExamPeriodSelect.tsx'
 import { describeTiming, formatRange } from './eventText.ts'
 
 interface Props {
@@ -22,31 +22,7 @@ export function ExamPeriodSection({ data, subject, onChange }: Props) {
   return (
     <>
       <h3>受ける試験期</h3>
-      <label>
-        この期で受ける{' '}
-        <select
-          value={subject.periodFixed ? (subject.plannedPeriod ?? '') : ''}
-          onChange={(event) =>
-            onChange(
-              setExamPeriod(data, subject.code, (event.target.value || null) as PeriodId | null),
-            )
-          }
-        >
-          <option value="">
-            アプリに任せる
-            {!subject.periodFixed &&
-              (subject.plannedPeriod
-                ? `（今の計画：${formatPeriodId(subject.plannedPeriod)}）`
-                : '（今は計画に入っていません）')}
-          </option>
-          {choices.map(({ period, problems }) => (
-            <option key={period} value={period}>
-              {formatPeriodId(period)}
-              {problems.length > 0 && '：要確認'}
-            </option>
-          ))}
-        </select>
-      </label>
+      <ExamPeriodSelect data={data} subject={subject} onChange={onChange} />
       {subject.periodFixed && selected && selected.problems.length > 0 && (
         <div className="alert">
           <p>{formatPeriodId(selected.period)}では受けられないおそれがあります。</p>

@@ -11,7 +11,7 @@ interface Props {
 
 export function CompletionMarks({ data, fiscalYear, onChange }: Props) {
   const [changes, setChanges] = useState<Record<string, boolean>>({})
-  const subjects = findUnknownCompletions(data.subjects, data.reports, fiscalYear)
+  const subjects = findUnknownCompletions(data.subjects, data, fiscalYear)
   if (subjects.length === 0) return null
 
   const isChecked = (code: string) => changes[code] ?? false

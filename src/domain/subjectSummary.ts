@@ -1,6 +1,7 @@
 /** 科目一覧（仕様書 S-02）の、並べ方と単位の集計 */
 import { fiscalYearOf } from './date.ts'
-import type { Report, Subject, SubjectStatus } from './records.ts'
+import { fiscalYearOfPeriod } from './period.ts'
+import type { Exam, Report, Subject, SubjectStatus } from './records.ts'
 
 export const subjectGroupLabels = {
   active: '進行中',
@@ -36,10 +37,16 @@ export interface CreditSummary {
   earnedThisYear: number
 }
 
+/** いつ修得したかの手がかりになる記録 */
+export interface CompletionRecords {
+  reports: Report[]
+  exams: Exam[]
+}
+
 /** その年度に修得したか。分からなければ null */
 export function isCompletedIn(
   subject: Subject,
-  reports: Report[],
+  records: CompletionRecords,
   fiscalYear: number,
 ): boolean | null {
   const { completedDate, completionMark: mark } = subject
@@ -47,8 +54,13 @@ export function isCompletedIn(
   if (mark?.fiscalYear === fiscalYear) return mark.isInYear
   // 前の年度に付けた印なら、今年度の修得ではないと分かる
   if (mark && mark.fiscalYear < fiscalYear) return false
+  // 結果は試験期と同じ年度のうちに出るので、合格した試験の期から年度が決まる
+  const passedExam = records.exams.find(
+    (exam) => exam.subjectCode === subject.code && exam.status === 'passed' && exam.period,
+  )
+  if (passedExam?.period) return fiscalYearOfPeriod(passedExam.period) === fiscalYear
   // リポートに合格したのがこの年度なら、修得したのもこの年度より前ではない
-  const hasPassedReport = reports.some(
+  const hasPassedReport = records.reports.some(
     ({ subjectCode, passedDate }) =>
       subjectCode === subject.code && passedDate && fiscalYearOf(passedDate) === fiscalYear,
   )
@@ -58,17 +70,17 @@ export function isCompletedIn(
 /** 修得した時期が分からない科目 */
 export const findUnknownCompletions = (
   subjects: Subject[],
-  reports: Report[],
+  records: CompletionRecords,
   fiscalYear: number,
 ): Subject[] =>
-  groupSubjects(subjects).finished.filter((s) => isCompletedIn(s, reports, fiscalYear) === null)
+  groupSubjects(subjects).finished.filter((s) => isCompletedIn(s, records, fiscalYear) === null)
 
 export const totalCredits = (subjects: Subject[]): number =>
   subjects.reduce((sum, subject) => sum + subject.credits, 0)
 
 export function summarizeCredits(
   subjects: Subject[],
-  reports: Report[],
+  records: CompletionRecords,
   fiscalYear: number,
 ): CreditSummary {
   const finished = groupSubjects(subjects).finished
@@ -81,7 +93,7 @@ export function summarizeCredits(
     waiting: totalCredits(waiting),
     remaining: totalCredits(subjects) - earned - totalCredits(waiting),
     earnedThisYear: totalCredits(
-      finished.filter((s) => isCompletedIn(s, reports, fiscalYear)),
+      finished.filter((s) => isCompletedIn(s, records, fiscalYear)),
     ),
   }
 }

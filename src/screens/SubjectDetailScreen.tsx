@@ -255,7 +255,7 @@ function EditSection({ data, subject, onChange }: SectionProps) {
   const edit = (changes: Parameters<typeof updateSubject>[2]) =>
     onChange(updateSubject(data, subject.code, changes))
   const { arrival, earliestExamPeriod, availableFrom } = subject
-  const completedThisYear = isCompletedIn(subject, data.reports, fiscalYear)
+  const completedThisYear = isCompletedIn(subject, data, fiscalYear)
   return (
     <details className="group">
       <summary>内容を直す</summary>

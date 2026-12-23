@@ -331,3 +331,28 @@ nav + section {
 .handled {
   background: #eef1f4;
 }
+
+button[aria-pressed='true'] {
+  border-color: #1d5f8a;
+  background: #e3f0f8;
+  font-weight: bold;
+}
+
+.date {
+  display: inline-block;
+  margin-right: 1rem;
+}
+
+.date.over {
+  text-decoration: line-through;
+}
+
+.entry {
+  margin: 0;
+  padding: 0.5rem 0;
+  border-top: 1px solid #d9e0e6;
+}
+
+.entry > summary {
+  cursor: pointer;
+}
