@@ -13,7 +13,7 @@ import type { CalendarEvent, SyllabusEntry } from './university.ts'
 /** 保存する記録のまとまり。機能を足すごとに、ここに種類を足していく */
 export interface PlannerData {
   /** 保存の形の版。形を変えたら増やし、古い形からの直し方を storage に書く */
-  version: 8
+  version: 9
   subjects: Subject[]
   reports: Report[]
   exams: Exam[]
@@ -30,7 +30,7 @@ export interface PlannerData {
 }
 
 export const emptyPlannerData: PlannerData = {
-  version: 8,
+  version: 9,
   subjects: [],
   reports: [],
   exams: [],

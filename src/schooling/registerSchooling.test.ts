@@ -64,6 +64,7 @@ const online = (changes: Partial<LiveSchooling> = {}): LiveSchooling => ({
   subjectCode: 'ZB01',
   type: 'online',
   classDates: ['2027-02-06', '2027-02-07'],
+  absenceDeclared: false,
   status: 'notApplied',
   ...changes,
 })

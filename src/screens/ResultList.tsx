@@ -3,7 +3,12 @@ import { useState } from 'react'
 import { todayInJapan } from '../domain/date.ts'
 import { formatPeriodId } from '../domain/period.ts'
 import type { PlannerData } from '../domain/plannerData.ts'
-import { examStatusLabels, reportTypeLabels, type Subject } from '../domain/records.ts'
+import {
+  examStatusLabels,
+  reportTypeLabels,
+  type SchoolingStatus,
+  type Subject,
+} from '../domain/records.ts'
 import {
   setExamResult,
   takeExamSnapshot,
@@ -12,8 +17,16 @@ import {
   type ExamResult,
   type ExamSnapshot,
 } from '../domain/subjectEdit.ts'
-import { findPendingExams, findPendingReports, type PendingReport } from '../plan/results.ts'
+import {
+  findPendingExams,
+  findPendingReports,
+  findPendingSchoolings,
+  type PendingReport,
+  type PendingSchooling,
+} from '../plan/results.ts'
+import { recordSchoolingResult, undoSchoolingResult } from '../schooling/schoolingResult.ts'
 import { formatDate } from './eventText.ts'
+import { describeSchooling } from './schoolingText.ts'
 
 interface Props {
   data: PlannerData
@@ -23,7 +36,10 @@ interface Props {
 
 interface Entered {
   message: string
-  undo: { reportId: string } | { exam: ExamSnapshot }
+  undo:
+    | { reportId: string }
+    | { exam: ExamSnapshot }
+    | { schoolingId: string; status: SchoolingStatus }
 }
 
 const nameOf = (subject: Subject) => subject.name ?? subject.shortName
@@ -34,6 +50,7 @@ export function ResultList({ data, onChange, onSelect }: Props) {
   const today = todayInJapan()
   const exams = findPendingExams(data, today)
   const reports = findPendingReports(data)
+  const schoolings = findPendingSchoolings(data, today)
 
   const enterExam = (subject: Subject, result: ExamResult) => {
     const next = { passed: '修得済みにしました', failed: '次の試験期で受け直す計画にします', absent: '次の試験期で受ける計画にします' }
@@ -61,16 +78,25 @@ export function ResultList({ data, onChange, onSelect }: Props) {
       ),
     )
   }
+  const enterSchooling = ({ subject, schooling }: PendingSchooling, isPassed: boolean) => {
+    setEntered({
+      message: isPassed
+        ? `${nameOf(subject)}のスクーリングを「合格」にしました。修得済みにしました。`
+        : `${nameOf(subject)}のスクーリングを「不合格」にしました。取り方を決め直して、計画に入れます。`,
+      undo: { schoolingId: schooling.id, status: schooling.status },
+    })
+    onChange(recordSchoolingResult(data, schooling.id, isPassed ? 'passed' : 'failed'))
+  }
   const undo = ({ undo: target }: Entered) => {
     setEntered(null)
-    onChange(
-      'exam' in target
-        ? undoExamResult(data, target.exam)
-        : updateReport(data, target.reportId, { status: 'awaitingResult' }),
-    )
+    if ('exam' in target) onChange(undoExamResult(data, target.exam))
+    else if ('schoolingId' in target) {
+      onChange(undoSchoolingResult(data, target.schoolingId, target.status))
+    } else onChange(updateReport(data, target.reportId, { status: 'awaitingResult' }))
   }
 
-  if (exams.length === 0 && reports.length === 0 && entered === null) return null
+  const count = exams.length + reports.length + schoolings.length
+  if (count === 0 && entered === null) return null
   return (
     <>
       <h3>結果の入力</h3>
@@ -90,6 +116,29 @@ export function ResultList({ data, onChange, onSelect }: Props) {
                   {examStatusLabels[result]}
                 </button>
               ))}
+            </div>
+          </li>
+        ))}
+        {schoolings.map((pending) => (
+          <li key={pending.schooling.id} className="card">
+            <strong>
+              <button
+                type="button"
+                className="link"
+                onClick={() => onSelect(pending.subject.code)}
+              >
+                {nameOf(pending.subject)}
+              </button>
+              のスクーリングの結果を入れてください
+            </strong>
+            <p className="note">{describeSchooling(pending.schooling)}</p>
+            <div className="row">
+              <button type="button" onClick={() => enterSchooling(pending, true)}>
+                合格
+              </button>
+              <button type="button" onClick={() => enterSchooling(pending, false)}>
+                不合格
+              </button>
             </div>
           </li>
         ))}

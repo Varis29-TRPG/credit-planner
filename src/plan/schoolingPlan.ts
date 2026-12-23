@@ -104,6 +104,8 @@ export function planSchooling(
   }
 
   if (schooling.type !== 'inet') {
+    // 出られなくなったら、欠席届の手続きだけを出す
+    if (schooling.absenceDeclared) return plan
     // 受講日は動かせない。済みにするまで、過ぎても出し続ける
     plan.fixedDates = open.filter(isOwn).flatMap((task, index, own) => {
       const all = tasks.filter(isOwn)

@@ -4,7 +4,7 @@ import type { PeriodId } from './period.ts'
 import type { PlannerData } from './plannerData.ts'
 import { isActiveSchooling } from './schoolings.ts'
 import { addRewriteTasks, isRewriteTask } from './rewriteTasks.ts'
-import type { Exam, Report, StudyTask, StudyTaskStatus, Subject, SubjectStatus } from './records.ts'
+import type { Exam, Report, Schooling, StudyTask, StudyTaskStatus, Subject, SubjectStatus } from './records.ts'
 import { decideSubjectStatus } from './subjectStatus.ts'
 
 export type ExamResult = 'passed' | 'failed' | 'absent'
@@ -334,7 +334,22 @@ function applyTaskStatus(
         : report,
     ),
   }
-  return refreshStatus(next, code)
+  return refreshStatus({ ...next, schoolings: syncSchoolings(next, changed) }, code)
+}
+
+/** 受講か試験の作業に合わせて、スクーリングの状況を進める（取り消したら戻す） */
+function syncSchoolings(data: PlannerData, changed: StudyTask[]): Schooling[] {
+  return data.schoolings.map((schooling) => {
+    if (!isActiveSchooling(schooling)) return schooling
+    const isOwn = (task: StudyTask) =>
+      task.related?.id === schooling.id &&
+      (task.kind === 'attendSchooling' || task.kind === 'takeExam')
+    if (!changed.some(isOwn)) return schooling
+    const isDone = data.tasks.filter(isOwn).every((task) => task.status === 'done')
+    // iNetは試験を受けたら結果待ち。オンライン・通学は、このあと課題と最終試験を出す
+    const doneStatus = schooling.type === 'inet' ? 'awaitingResult' : 'attended'
+    return { ...schooling, status: isDone ? doneStatus : 'applied' }
+  })
 }
 
 function findTask(data: PlannerData, id: string): StudyTask {

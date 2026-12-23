@@ -222,6 +222,8 @@ export interface InetSchooling extends SchoolingBase {
 export interface LiveSchooling extends SchoolingBase {
   type: 'online' | 'onCampus'
   classDates: DateString[]
+  /** 出られなくなったか。true なら欠席届の手続きを出す */
+  absenceDeclared: boolean
 }
 
 /** スクーリング（仕様書 2.3 schooling）。種類に合わない項目は、型の時点で書けないようにする */

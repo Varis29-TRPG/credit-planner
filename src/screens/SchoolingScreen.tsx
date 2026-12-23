@@ -108,7 +108,12 @@ function SchoolingForm({ data, subject, onSave }: FormProps) {
   const schooling: Schooling | null =
     type === 'inet'
       ? term && { ...base, type, term, videoCount: Number(videoCount.normalize('NFKC')) }
-      : { ...base, type, classDates: [first, second].filter((date) => date !== null) }
+      : {
+          ...base,
+          type,
+          classDates: [first, second].filter((date) => date !== null),
+          absenceDeclared: false,
+        }
   const problem = schooling ? findSchoolingProblem(schooling) : '学期を選んでください'
   const basic = data.reports.find((report) => report.id === `${subject.code}:basic`)
 

@@ -3,7 +3,7 @@ import type { Report, Subject } from './records.ts'
 import { createReport } from './reports.ts'
 import { findUnknownCompletions, groupSubjects, summarizeCredits } from './subjectSummary.ts'
 
-const noRecords = { reports: [], exams: [] }
+const noRecords = { reports: [], exams: [], schoolings: [] }
 
 const subject = (code: string, changes: Partial<Subject>): Subject => ({
   code,
@@ -76,9 +76,9 @@ test('リポートの合格日が今年度なら、印がなくても今年度�
     passedDate,
   })
   const reports = [report('Z1', '2026-04-10'), report('Z2', '2026-03-31')]
-  expect(summarizeCredits(target, { reports, exams: [] }, 2026).earnedThisYear).toBe(2)
+  expect(summarizeCredits(target, { ...noRecords, reports }, 2026).earnedThisYear).toBe(2)
   // 前の年度に合格したリポートだけでは、いつ修得したかは決まらない
-  expect(findUnknownCompletions(target, { reports, exams: [] }, 2026).map((s) => s.code)).toEqual(['Z2'])
+  expect(findUnknownCompletions(target, { ...noRecords, reports }, 2026).map((s) => s.code)).toEqual(['Z2'])
 })
 
 test('合格した試験の期から、修得した年度を決める', () => {
@@ -86,9 +86,25 @@ test('合格した試験の期から、修得した年度を決める', () => {
   const exams = [
     { id: 'x', subjectCode: 'Z1', kind: 'creditExam', period: 'exam:2026:2月期', status: 'passed' } as const,
   ]
-  expect(summarizeCredits(target, { reports: [], exams }, 2026).earnedThisYear).toBe(2)
-  expect(summarizeCredits(target, { reports: [], exams }, 2027).earnedThisYear).toBe(0)
-  expect(findUnknownCompletions(target, { reports: [], exams }, 2026)).toEqual([])
+  expect(summarizeCredits(target, { ...noRecords, exams }, 2026).earnedThisYear).toBe(2)
+  expect(summarizeCredits(target, { ...noRecords, exams }, 2027).earnedThisYear).toBe(0)
+  expect(findUnknownCompletions(target, { ...noRecords, exams }, 2026)).toEqual([])
+})
+
+test('合格したスクーリングの開講月から、修得した年度を決める', () => {
+  const target = [subject('Z1', { status: 'completed' })]
+  const schoolings = [
+    {
+      id: 's',
+      subjectCode: 'Z1',
+      type: 'online',
+      classDates: ['2027-02-06', '2027-02-07'],
+      absenceDeclared: false,
+      status: 'passed',
+    } as const,
+  ].map((s) => ({ ...s, classDates: [...s.classDates] }))
+  expect(summarizeCredits(target, { ...noRecords, schoolings }, 2026).earnedThisYear).toBe(2)
+  expect(summarizeCredits(target, { ...noRecords, schoolings }, 2027).earnedThisYear).toBe(0)
 })
 
 test('科目がなければ、すべて0', () => {

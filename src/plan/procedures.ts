@@ -5,7 +5,7 @@
  * 「済み」にすると元の記録が変わるので、手続きと記録が食い違うことがない。
  */
 import type { PeriodDeadlines } from '../calendar/deadlines.ts'
-import { daysBetween, type DateString } from '../domain/date.ts'
+import { addDays, daysBetween, type DateString } from '../domain/date.ts'
 import { formatPeriodId, type PeriodId } from '../domain/period.ts'
 import type { PlannerData } from '../domain/plannerData.ts'
 import {
@@ -16,16 +16,23 @@ import {
 } from '../domain/records.ts'
 import { hasSubmittedAll } from '../domain/reports.ts'
 import { findActiveSchooling, periodOfSchooling } from '../domain/schoolings.ts'
+import { examId, isFinishedSubject, updateReport } from '../domain/subjectEdit.ts'
 import {
-  examId,
-  isFinishedSubject,
-  refreshStatus,
-  updateReport,
-} from '../domain/subjectEdit.ts'
+  recordSchoolingResult,
+  setSchoolingStatus,
+  submitSchoolingWork,
+  undoSchoolingResult,
+} from '../schooling/schoolingResult.ts'
 import { findSchoolingApplications } from './schoolingPlan.ts'
 import { findDeadlines } from './studyPlan.ts'
 
-export type ProcedureKind = 'sendReport' | 'applyExam' | 'webTrial' | 'applySchooling'
+export type ProcedureKind =
+  | 'sendReport'
+  | 'applyExam'
+  | 'webTrial'
+  | 'applySchooling'
+  | 'submitSchooling'
+  | 'reportAbsence'
 
 export interface Procedure {
   id: string
@@ -38,6 +45,8 @@ export interface Procedure {
   tentative: boolean
   /** 締切を過ぎたときに、どうすればよいか */
   overdueAdvice: string
+  /** 締切の日付のほかに伝えること */
+  note?: string
 }
 
 type Deadlines = Map<PeriodId, PeriodDeadlines>
@@ -150,6 +159,44 @@ function findSchoolingToApply(data: PlannerData, subject: Subject, today: DateSt
   ]
 }
 
+/** オンライン・通学の、課題と最終試験の提出。1日目から出し、締切は最終日の翌日 */
+function findSchoolingToFinish(data: PlannerData, subject: Subject, today: DateString): Procedure[] {
+  const schooling = findActiveSchooling(data, subject.code)
+  if (!schooling || schooling.type === 'inet') return []
+  const base = { subject, tentative: false }
+  if (schooling.absenceDeclared) {
+    return [
+      {
+        ...base,
+        id: `reportAbsence:${schooling.id}`,
+        kind: 'reportAbsence',
+        title: 'スクーリングの欠席届を出す',
+        deadline: null,
+        overdueAdvice: '',
+        note: '早いほどよい（出さないと、翌月の同じ科目のスクーリングに申し込めません）',
+      },
+    ]
+  }
+  const [firstDay] = schooling.classDates
+  const lastDay = schooling.classDates.at(-1)
+  const isTaking = schooling.status === 'applied' || schooling.status === 'attended'
+  if (!isTaking || !firstDay || !lastDay || firstDay > today) return []
+  return [
+    {
+      ...base,
+      id: `submitSchooling:${schooling.id}`,
+      kind: 'submitSchooling',
+      title:
+        schooling.type === 'online'
+          ? 'スクーリングの課題と最終試験を提出する'
+          : 'スクーリングの最終試験を提出する',
+      deadline: addDays(lastDay, 1),
+      overdueAdvice: 'まだ出していなければ、大学に確認してください',
+      note: '締切の日の23:59まで',
+    },
+  ]
+}
+
 /** まだ済んでいない手続きを、締切が早い順に並べる */
 export function findProcedures(data: PlannerData, today: DateString): Procedure[] {
   const deadlines = findDeadlines(data, today)
@@ -164,7 +211,10 @@ export function findProcedures(data: PlannerData, today: DateString): Procedure[
   )
   const unfinished = data.subjects.filter((subject) => !isFinishedSubject(subject))
   return [
-    ...unfinished.flatMap((subject) => findSchoolingToApply(data, subject, today)),
+    ...unfinished.flatMap((subject) => [
+      ...findSchoolingToApply(data, subject, today),
+      ...findSchoolingToFinish(data, subject, today),
+    ]),
     ...findWebTrial(data, planned.map(({ period }) => period), deadlines, today),
     ...planned.flatMap(({ subject, period }) => {
       const group = deadlines.get(period)
@@ -182,20 +232,6 @@ const setExamStatus = (data: PlannerData, id: string, status: Exam['status']): P
   exams: data.exams.map((exam) => (exam.id === id ? { ...exam, status } : exam)),
 })
 
-/** スクーリングの状況を変え、科目の状態もそろえる */
-export function setSchoolingStatus(
-  data: PlannerData,
-  id: string,
-  status: SchoolingStatus,
-): PlannerData {
-  const target = data.schoolings.find((schooling) => schooling.id === id)
-  if (!target) throw new Error(`スクーリングが見つかりません：${id}`)
-  return refreshStatus(
-    { ...data, schoolings: data.schoolings.map((s) => (s === target ? { ...s, status } : s)) },
-    target.subjectCode,
-  )
-}
-
 /** 手続きのIDの後ろに付けた、リポート・試験・スクーリングのID */
 const targetIdOf = (id: string) => id.slice(id.indexOf(':') + 1)
 
@@ -209,6 +245,8 @@ export function completeProcedure(
   if (kind === 'webTrial') return setWebTrialDone(data, true)
   if (kind === 'applyExam') return setExamStatus(data, targetId, 'applied')
   if (kind === 'applySchooling') return setSchoolingStatus(data, targetId, 'applied')
+  if (kind === 'submitSchooling') return submitSchoolingWork(data, targetId)
+  if (kind === 'reportAbsence') return recordSchoolingResult(data, targetId, 'absent')
   return updateReport(data, targetId, { status: 'awaitingResult', submittedDate: today })
 }
 
@@ -218,6 +256,9 @@ export function undoProcedure(data: PlannerData, { id, kind }: Procedure): Plann
   if (kind === 'webTrial') return setWebTrialDone(data, false)
   if (kind === 'applyExam') return setExamStatus(data, targetId, 'planned')
   if (kind === 'applySchooling') return setSchoolingStatus(data, targetId, 'notApplied')
+  // 受講は終わっているので、受講の作業は「完了」のまま残す
+  if (kind === 'submitSchooling') return setSchoolingStatus(data, targetId, 'attended')
+  if (kind === 'reportAbsence') return undoSchoolingResult(data, targetId, 'applied')
   return {
     ...data,
     // リポートを書く作業は終わっているので、作業は「完了」のまま残す
@@ -229,6 +270,13 @@ export function undoProcedure(data: PlannerData, { id, kind }: Procedure): Plann
   }
 }
 
+/** スクーリングの手続きを済みにしたときの状況 */
+const schoolingDoneStatus: Partial<Record<ProcedureKind, SchoolingStatus>> = {
+  applySchooling: 'applied',
+  submitSchooling: 'awaitingResult',
+  reportAbsence: 'absent',
+}
+
 /** まだ「済み」のままで、取り消せるか（結果を入れたあとなどは取り消せない） */
 export function canUndoProcedure(data: PlannerData, { id, kind }: Procedure): boolean {
   const targetId = targetIdOf(id)
@@ -236,8 +284,9 @@ export function canUndoProcedure(data: PlannerData, { id, kind }: Procedure): bo
   if (kind === 'applyExam') {
     return data.exams.some((exam) => exam.id === targetId && exam.status === 'applied')
   }
-  if (kind === 'applySchooling') {
-    return data.schoolings.some(({ id: own, status }) => own === targetId && status === 'applied')
+  const doneStatus = schoolingDoneStatus[kind]
+  if (doneStatus) {
+    return data.schoolings.some(({ id: own, status }) => own === targetId && status === doneStatus)
   }
   return data.reports.some(
     (report) => report.id === targetId && report.status === 'awaitingResult',

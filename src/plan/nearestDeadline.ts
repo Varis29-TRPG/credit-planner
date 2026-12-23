@@ -59,7 +59,9 @@ function findSchoolingDates(data: PlannerData, today: DateString): NearestDeadli
         : [at('スクーリング申込開始', application.start, application.tentative)]
     }
     const next =
-      schooling.type === 'inet' ? undefined : schooling.classDates.find((date) => date >= today)
+      schooling.type === 'inet' || schooling.absenceDeclared
+        ? undefined
+        : schooling.classDates.find((date) => date >= today)
     return next ? [at('スクーリング受講日', next)] : []
   })
 }

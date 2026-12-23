@@ -96,8 +96,9 @@ export function ProcedureList({ data, onChange, subjectCode, onSelect }: Props) 
 }
 
 function describeDeadline(procedure: Procedure, daysLeft: number | null): string {
-  if (procedure.deadline === null || daysLeft === null) return '締切は分かりません'
+  if (procedure.deadline === null || daysLeft === null) return procedure.note ?? '締切は分かりません'
   const date = `${formatDate(procedure.deadline)}まで${procedure.tentative ? '（仮）' : ''}`
-  if (daysLeft < 0) return `${date}（過ぎています）`
-  return daysLeft === 0 ? `${date}（今日まで）` : `${date}（あと${daysLeft}日）`
+  const note = procedure.note ? `／${procedure.note}` : ''
+  if (daysLeft < 0) return `${date}（過ぎています）${note}`
+  return `${date}（${daysLeft === 0 ? '今日まで' : `あと${daysLeft}日`}）${note}`
 }

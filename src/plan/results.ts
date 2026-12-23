@@ -1,8 +1,12 @@
 /** 結果を入れてほしいリポートと試験（F-20、仕様書 S-01、3.6） */
+import { groupByInetTerm } from '../calendar/deadlines.ts'
+import { withTentativeEvents } from '../calendar/tentative.ts'
 import { addDays, type DateString } from '../domain/date.ts'
 import type { PeriodId } from '../domain/period.ts'
 import type { PlannerData } from '../domain/plannerData.ts'
-import type { Report, Subject } from '../domain/records.ts'
+import type { Report, Schooling, Subject } from '../domain/records.ts'
+import { findActiveSchooling } from '../domain/schoolings.ts'
+import { schoolingResultDays } from '../domain/settings.ts'
 import { examId, isFinishedSubject } from '../domain/subjectEdit.ts'
 import { findDeadlines } from './studyPlan.ts'
 
@@ -46,5 +50,26 @@ export function findPendingReports(data: PlannerData): PendingReport[] {
         ? addDays(submittedDate, data.settings.reportReturnDays[format])
         : null
     return [{ subject, report, expectedDate }]
+  })
+}
+
+export interface PendingSchooling {
+  subject: Subject
+  schooling: Schooling
+}
+
+/** 最終日から約1か月たって、結果が出ているころのスクーリング */
+export function findPendingSchoolings(data: PlannerData, today: DateString): PendingSchooling[] {
+  const terms = groupByInetTerm(withTentativeEvents(data.calendarEvents, today))
+  return data.subjects.flatMap((subject): PendingSchooling[] => {
+    const schooling = findActiveSchooling(data, subject.code)
+    if (!schooling || isFinishedSubject(subject) || schooling.status === 'notApplied') return []
+    if (schooling.type !== 'inet' && schooling.absenceDeclared) return []
+    const lastDay =
+      schooling.type === 'inet'
+        ? terms.find(({ period }) => period === schooling.term)?.events.inetExam?.end
+        : schooling.classDates.at(-1)
+    const isReady = lastDay !== undefined && addDays(lastDay, schoolingResultDays) <= today
+    return isReady ? [{ subject, schooling }] : []
   })
 }

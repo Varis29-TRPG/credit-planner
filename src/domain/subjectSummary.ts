@@ -1,7 +1,8 @@
 /** 科目一覧（仕様書 S-02）の、並べ方と単位の集計 */
 import { fiscalYearOf } from './date.ts'
 import { fiscalYearOfPeriod } from './period.ts'
-import type { Exam, Report, Subject, SubjectStatus } from './records.ts'
+import type { Exam, Report, Schooling, Subject, SubjectStatus } from './records.ts'
+import { periodOfSchooling } from './schoolings.ts'
 
 export const subjectGroupLabels = {
   active: '進行中',
@@ -41,6 +42,7 @@ export interface CreditSummary {
 export interface CompletionRecords {
   reports: Report[]
   exams: Exam[]
+  schoolings: Schooling[]
 }
 
 /** その年度に修得したか。分からなければ null */
@@ -59,6 +61,11 @@ export function isCompletedIn(
     (exam) => exam.subjectCode === subject.code && exam.status === 'passed' && exam.period,
   )
   if (passedExam?.period) return fiscalYearOfPeriod(passedExam.period) === fiscalYear
+  const passedSchooling = records.schoolings.find(
+    (schooling) => schooling.subjectCode === subject.code && schooling.status === 'passed',
+  )
+  const period = passedSchooling && periodOfSchooling(passedSchooling)
+  if (period) return fiscalYearOfPeriod(period) === fiscalYear
   // リポートに合格したのがこの年度なら、修得したのもこの年度より前ではない
   const hasPassedReport = records.reports.some(
     ({ subjectCode, passedDate }) =>

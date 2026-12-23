@@ -43,5 +43,8 @@ export const defaultSettings: Settings = {
 /** 1回の科目修得試験で受けられる科目の数（大学の決まり） */
 export const maxExamsPerPeriod = 5
 
+/** スクーリングの最終日（iNetは試験期間の終わり）から、結果が出るまでの日数の目安 */
+export const schoolingResultDays = 30
+
 /** iNetスクーリングを登録するときの、授業動画の本数の初期値 */
 export const defaultVideoCount = 13

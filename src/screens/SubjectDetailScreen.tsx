@@ -24,7 +24,7 @@ import {
   updateReport,
   updateSubject,
 } from '../domain/subjectEdit.ts'
-import { findActiveSchooling } from '../domain/schoolings.ts'
+import { findActiveSchooling, isActiveSchooling } from '../domain/schoolings.ts'
 import { isCompletedIn } from '../domain/subjectSummary.ts'
 import {
   creditLabels,
@@ -36,6 +36,11 @@ import {
 import { isExamApplied, setExamApplied } from '../plan/procedures.ts'
 import { findWarnings } from '../plan/warnings.ts'
 import { removeSchooling, schoolingRoutesOf } from '../schooling/registerSchooling.ts'
+import {
+  declareAbsence,
+  recordSchoolingResult,
+  undoSchoolingResult,
+} from '../schooling/schoolingResult.ts'
 import { applySyllabus, findSyllabusEntry } from '../syllabus/studyTasks.ts'
 import { ArrivalFields, DateField, SelectField, TextField } from './fields.tsx'
 import { ExamPeriodSection } from './ExamPeriodSection.tsx'
@@ -170,7 +175,34 @@ function RouteSection({ data, subject, onChange, entry, onOpenSchooling }: Route
           <button type="button" onClick={() => onChange(removeSchooling(data, subject.code))}>
             登録を取り消す
           </button>
+          {schooling.type !== 'inet' && schooling.status === 'applied' && (
+            <button
+              type="button"
+              onClick={() =>
+                onChange(declareAbsence(data, schooling.id, !schooling.absenceDeclared))
+              }
+            >
+              {schooling.absenceDeclared ? 'やっぱり出られる' : '出られなくなった'}
+            </button>
+          )}
         </div>
+        {(schooling.status === 'attended' || schooling.status === 'awaitingResult') && (
+          <div className="row">
+            結果が分かったら：
+            <button
+              type="button"
+              onClick={() => onChange(recordSchoolingResult(data, schooling.id, 'passed'))}
+            >
+              合格
+            </button>
+            <button
+              type="button"
+              onClick={() => onChange(recordSchoolingResult(data, schooling.id, 'failed'))}
+            >
+              不合格
+            </button>
+          </div>
+        )}
         <p className="note">取り消すと、アプリが試験で取る計画に戻します。</p>
       </>
     )
@@ -217,8 +249,12 @@ function ResultSection({ data, subject, onChange }: SectionProps) {
     return isNeeded || report.status !== 'notSubmitted'
   })
   const pastExams = findPastExams(data, subject.code)
+  const pastSchoolings = data.schoolings.filter(
+    (schooling) => schooling.subjectCode === subject.code && !isActiveSchooling(schooling),
+  )
   const isApplied = isExamApplied(data, subject)
-  if (hasSchooling && reports.length === 0 && pastExams.length === 0) return null
+  const pastCount = pastExams.length + pastSchoolings.length
+  if (hasSchooling && reports.length === 0 && pastCount === 0) return null
   return (
     <>
       <h3>リポートと試験の状況</h3>
@@ -250,6 +286,28 @@ function ResultSection({ data, subject, onChange }: SectionProps) {
           />
         </div>
       )}
+      {pastSchoolings.map((schooling) => (
+        <p key={schooling.id} className="note">
+          スクーリング：{describeSchooling(schooling)} {schoolingStatusLabels[schooling.status]}{' '}
+          {!hasSchooling && (
+            <button
+              type="button"
+              className="small"
+              onClick={() =>
+                onChange(
+                  undoSchoolingResult(
+                    data,
+                    schooling.id,
+                    schooling.status === 'absent' ? 'applied' : 'awaitingResult',
+                  ),
+                )
+              }
+            >
+              この結果を取り消す
+            </button>
+          )}
+        </p>
+      ))}
       {pastExams.map((exam) => (
         <p key={exam.id} className="note">
           前の試験：{exam.period ? formatPeriodId(exam.period) : '時期は不明'}{' '}

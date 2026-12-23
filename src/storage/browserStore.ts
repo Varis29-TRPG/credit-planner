@@ -38,6 +38,13 @@ function upgrade(value: unknown): unknown {
   if (data.version === 6) data = { ...data, version: 7, blockedDays: [] }
   // 版7には、スクーリングがなかった
   if (data.version === 7) data = { ...data, version: 8, schoolings: [] }
+  // 版8のスクーリングには、「出られなくなった」の記録がなかった
+  if (data.version === 8 && Array.isArray(data.schoolings)) {
+    const schoolings = data.schoolings.map((s: { type?: unknown }) =>
+      s.type === 'inet' ? s : { absenceDeclared: false, ...s },
+    )
+    data = { ...data, version: 9, schoolings }
+  }
   return data
 }
 
@@ -48,7 +55,7 @@ function isPlannerData(value: unknown): value is PlannerData {
   const { blockedDays, syllabus, calendarEvents } = data
   const lists = [subjects, reports, exams, schoolings, tasks, blockedDays, syllabus, calendarEvents]
   const hasRest = data.enrollment !== undefined && typeof data.settings === 'object'
-  return data.version === 8 && hasRest && lists.every(Array.isArray)
+  return data.version === 9 && hasRest && lists.every(Array.isArray)
 }
 
 /** ブラウザの中に保存する */

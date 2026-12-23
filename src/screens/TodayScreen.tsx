@@ -8,6 +8,7 @@ import { summarizeCredits } from '../domain/subjectSummary.ts'
 import { findNearestDeadline } from '../plan/nearestDeadline.ts'
 import { buildStudyPlan, type TodayTask } from '../plan/studyPlan.ts'
 import { findWarnings } from '../plan/warnings.ts'
+import { declareAbsence } from '../schooling/schoolingResult.ts'
 import { findSyllabusEntry } from '../syllabus/studyTasks.ts'
 import { describeTarget } from './creditText.ts'
 import { formatDate } from './eventText.ts'
@@ -44,6 +45,9 @@ export function TodayScreen({ data, onChange, onSelect, onOpenSchooling }: Props
         setShowsNext(false)
         onChange(postponeTask(data, item.task.id, hasProgress, today))
       }}
+      onCannotAttend={() =>
+        item.task.related && onChange(declareAbsence(data, item.task.related.id, true))
+      }
       onUndo={() =>
         onChange(
           item.task.status === 'done'
@@ -123,11 +127,13 @@ interface TaskCardProps {
   onSelect: () => void
   onDone: () => void
   onPostpone: (hasProgress: boolean) => void
+  /** スクーリングに出られなくなった */
+  onCannotAttend: () => void
   onUndo: () => void
 }
 
 function TaskCard(props: TaskCardProps) {
-  const { item, today, textbookTitle, onSelect, onDone, onPostpone, onUndo } = props
+  const { item, today, textbookTitle, onSelect, onDone, onPostpone, onCannotAttend, onUndo } = props
   const { task, subject } = item
   const isDone = task.status === 'done'
   const isPostponed = task.postponedOn === today
@@ -161,8 +167,12 @@ function TaskCard(props: TaskCardProps) {
               途中まで
             </button>
           )}
-          {/* 受講日は動かせないので、次の日に回さない */}
-          {task.kind !== 'attendSchooling' && (
+          {/* 受講日は動かせないので、次の日に回さず、欠席届の手続きに進む */}
+          {task.kind === 'attendSchooling' ? (
+            <button type="button" onClick={onCannotAttend}>
+              出られなくなった
+            </button>
+          ) : (
             <button type="button" onClick={() => onPostpone(false)}>
               できなかった
             </button>

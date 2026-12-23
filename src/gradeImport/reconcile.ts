@@ -20,10 +20,11 @@ import {
 } from '../domain/records.ts'
 import { subjectCategoryLabels } from '../domain/university.ts'
 import { createReport, reportId, requiredReportTypes } from '../domain/reports.ts'
-import { isActiveSchooling } from '../domain/schoolings.ts'
+import { findActiveSchooling, isActiveSchooling } from '../domain/schoolings.ts'
 import { findExamResult, undatedExamId, type ExamResult } from '../domain/subjectEdit.ts'
 import { decideSubjectStatus } from '../domain/subjectStatus.ts'
 import { normalizeText } from '../domain/text.ts'
+import { recordSchoolingResult } from '../schooling/schoolingResult.ts'
 import { applySyllabus } from '../syllabus/studyTasks.ts'
 import type { GradeRecord } from './parseGradePage.ts'
 
@@ -299,7 +300,7 @@ export function applyImport(
       ),
     })
   }
-  return applySyllabus({
+  const next = applySyllabus({
     ...data,
     subjects: [...subjects.values()],
     reports: [...reports.values()],
@@ -307,6 +308,18 @@ export function applyImport(
     tasks: data.tasks.filter((task) => !removed.has(task.subjectCode)),
     schoolings: data.schoolings.filter((schooling) => !removed.has(schooling.subjectCode)),
   })
+  return records.reduce(applySchoolingResult, next)
+}
+
+/** 成績ページに載ったスクーリングの結果を、登録してあるスクーリングに反映する */
+function applySchoolingResult(data: PlannerData, record: GradeRecord): PlannerData {
+  const schooling = findActiveSchooling(data, record.code)
+  if (!schooling) return data
+  const result = schooling.type === 'inet' ? record.inetSchooling : record.liveSchooling
+  if (result === null) return data
+  // 前に受けたときの不合格や欠席が載っていることがあるので、受け終わったものだけに反映する
+  const isTaken = schooling.status === 'attended' || schooling.status === 'awaitingResult'
+  return result === 'passed' || isTaken ? recordSchoolingResult(data, schooling.id, result) : data
 }
 
 const resultStatuses: Record<ExamResult, true> = { passed: true, failed: true, absent: true }
