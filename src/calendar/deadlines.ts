@@ -59,7 +59,7 @@ export function applyCalendars(
     }
     calendarEvents = [
       ...calendarEvents.filter((event) => event.source !== calendar),
-      ...events.map((event) => toCalendarEvent(calendar, event)),
+      ...events.map((event) => toCalendarEvent(calendar, event, data)),
     ]
   }
   const settings = importedAt

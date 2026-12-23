@@ -373,6 +373,15 @@ header.row {
   color: #52606d;
 }
 
+/* 警告の中に並べる札 */
+.alert > .card {
+  margin: 0.75rem 0;
+}
+
+.card.row {
+  justify-content: space-between;
+}
+
 /* 新しい版の知らせ。下に動かしても見えるように、上に固定する */
 .update {
   position: sticky;

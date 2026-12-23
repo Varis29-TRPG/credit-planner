@@ -1,5 +1,5 @@
 /** 記録を、保存するための文字に直す・文字から戻す。どの保存先でも同じ形を使う */
-import type { PlannerData } from '../domain/plannerData.ts'
+import { emptyPlannerData, type PlannerData } from '../domain/plannerData.ts'
 import { defaultSettings } from '../domain/settings.ts'
 
 /** 前の形で保存した記録を、1つずつ新しい形に直していく */
@@ -43,6 +43,10 @@ function upgrade(value: unknown): unknown {
     )
     data = { ...data, version: 9, schoolings }
   }
+  // 版9には、覚えた書き方と予定の割り当てがなかった
+  if (data.version === 9) {
+    data = { ...data, version: 10, learnedPatterns: [], eventAssignments: [] }
+  }
   return data
 }
 
@@ -51,9 +55,13 @@ function isPlannerData(value: unknown): value is PlannerData {
   const data = value as Partial<PlannerData>
   const { subjects, reports, exams, schoolings, tasks } = data
   const { blockedDays, syllabus, calendarEvents } = data
-  const lists = [subjects, reports, exams, schoolings, tasks, blockedDays, syllabus, calendarEvents]
+  const { learnedPatterns, eventAssignments } = data
+  const lists = [
+    ...[subjects, reports, exams, schoolings, tasks, blockedDays],
+    ...[syllabus, calendarEvents, learnedPatterns, eventAssignments],
+  ]
   const hasRest = data.enrollment !== undefined && typeof data.settings === 'object'
-  return data.version === 9 && hasRest && lists.every(Array.isArray)
+  return data.version === emptyPlannerData.version && hasRest && lists.every(Array.isArray)
 }
 
 export const writePlannerText = (data: PlannerData): string => JSON.stringify(data)
@@ -65,6 +73,12 @@ export function readPlannerText(text: string): PlannerData {
     value = upgrade(JSON.parse(text))
   } catch {
     value = null
+  }
+  const version = (value as { version?: unknown } | null)?.version
+  if (typeof version === 'number' && version > emptyPlannerData.version) {
+    throw new Error(
+      '記録が、このアプリより新しい版の形になっているため読み込めませんでした。記録は残っています。アプリを新しい版に更新してください。',
+    )
   }
   // 空の記録として扱うと、次の保存で元のデータを消してしまうので、必ず止まる
   if (!isPlannerData(value)) {

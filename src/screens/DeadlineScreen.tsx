@@ -1,6 +1,5 @@
 /** 締切の取り込み（仕様書 S-07） */
 import {
-  findUnknownEvents,
   groupByExamPeriod,
   groupByInetTerm,
   groupBySchoolingMonth,
@@ -18,6 +17,7 @@ import type { PlannerData } from '../domain/plannerData.ts'
 import type { CalendarEvent } from '../domain/university.ts'
 import { setWebTrialDone } from '../plan/procedures.ts'
 import { describeTiming, formatRange } from './eventText.ts'
+import { ConfirmationList, LearnedList, UnreadEventList } from './UnreadEvents.tsx'
 
 export interface ImportState {
   isRunning: boolean
@@ -40,7 +40,6 @@ export function DeadlineScreen({ data, importState, onImport, onChange }: Props)
     Object.values(events).every((event) => event.end < today)
   const current = periods.filter((period) => !isOver(period))
   const past = periods.filter(isOver)
-  const unknown = findUnknownEvents(data.calendarEvents, today)
   return (
     <section>
       <h2>締切</h2>
@@ -68,18 +67,8 @@ export function DeadlineScreen({ data, importState, onImport, onChange }: Props)
           {lastImportedAt !== null && ' 前に読み込んだ締切を表示しています。'}
         </p>
       )}
-      {unknown.length > 0 && (
-        <div className="alert">
-          <p>読み取れなかった予定があります。大学のカレンダーで内容を確かめてください。</p>
-          <ul>
-            {unknown.map((event) => (
-              <li key={event.id}>
-                {event.rawTitle}：{formatRange(event)}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <UnreadEventList data={data} today={today} onChange={onChange} />
+      <ConfirmationList data={data} today={today} onChange={onChange} />
       {lastImportedAt !== null && current.length === 0 && (
         <p className="alert">これから先の試験期の締切が、カレンダーに見つかりませんでした。</p>
       )}
@@ -104,6 +93,7 @@ export function DeadlineScreen({ data, importState, onImport, onChange }: Props)
         events={withTentativeEvents(data.calendarEvents, today)}
         today={today}
       />
+      <LearnedList data={data} onChange={onChange} />
     </section>
   )
 }

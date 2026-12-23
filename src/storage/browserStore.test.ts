@@ -52,6 +52,15 @@ test('版3で保存したシラバスも、中身を残したまま引き継ぐ'
   })
 })
 
+test('版9の記録には、覚えた書き方と予定の割り当てを足して読む', async () => {
+  const old = JSON.stringify({ ...emptyPlannerData, version: 9, learnedPatterns: undefined, eventAssignments: undefined })
+  expect(await createBrowserStore(fakeStorage(old)).load()).toEqual(emptyPlannerData)
+})
+
+test('このアプリより新しい形の記録は、更新するように知らせて止まる', async () => {
+  await expect(createBrowserStore(fakeStorage('{"version":99}')).load()).rejects.toThrow('新しい版に更新')
+})
+
 test.each(['{こわれた', 'null', '{"version":99}', '{"version":1,"subjects":[]}'])(
   '読めない記録は、空とみなさずにエラーにする：%s',
   async (text) => {

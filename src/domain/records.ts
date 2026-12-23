@@ -244,6 +244,16 @@ export interface LearnedPattern {
   confirmed: boolean
 }
 
+/** 読み取れなかった予定への割り当て（仕様書 2.3 eventAssignment） */
+export interface EventAssignment {
+  eventId: string
+  /** 割り当てたときの予定名。大学が予定名を変えたら、この割り当ては使わない */
+  rawTitle: string
+  eventType: CalendarEventType
+  /** 「無視していい予定」では null */
+  period: PeriodId | null
+}
+
 /** 勉強できない日（仕様書 2.3 blockedDay）。1日だけなら開始日と終了日が同じ */
 export interface BlockedDay {
   id: string

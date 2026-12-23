@@ -7,8 +7,9 @@ import {
   type DateString,
 } from '../domain/date.ts'
 import { createPeriod, examPeriodLabels, type PeriodId } from '../domain/period.ts'
+import type { PlannerData } from '../domain/plannerData.ts'
 import type { CalendarEvent, UniversityCalendar } from '../domain/university.ts'
-import { readEventTitle, type EventTitle } from './titlePatterns.ts'
+import { matchPattern, readEventTitle, type TitlePeriod } from './titlePatterns.ts'
 
 /** APIの予定の日時。終日の予定は date、時刻つきの予定は dateTime が入る */
 export interface GoogleEventTime {
@@ -51,9 +52,9 @@ function fiscalYearOfMonth(month: number, date: DateString): number {
   return fiscalYearOf(toDateString(`${nearest}-${String(month).padStart(2, '0')}-01`))
 }
 
-function findPeriod(
+export function findPeriod(
   calendar: UniversityCalendar,
-  { month, term }: EventTitle,
+  { month, term }: TitlePeriod,
   start: DateString,
 ): PeriodId | null {
   // iNetの学期の予定は、申込から試験まで同じ年度の中に収まる
@@ -67,24 +68,57 @@ function findPeriod(
   return label ? createPeriod('exam', fiscalYear, label).id : null
 }
 
-export function toCalendarEvent(calendar: UniversityCalendar, event: GoogleEvent): CalendarEvent {
-  const rawTitle = event.summary ?? '（名前のない予定）'
-  if (!event.start || !event.end) throw new Error(`「${rawTitle}」の日付がありません`)
-  const start = readStart(event.start)
+/** 自分で割り当てた予定と、覚えた書き方 */
+export type Learned = Pick<PlannerData, 'learnedPatterns' | 'eventAssignments'>
+type Reading = Pick<CalendarEvent, 'eventType' | 'period' | 'needsConfirm'>
+type Unread = Pick<CalendarEvent, 'id' | 'rawTitle' | 'start'>
+
+/** 予定の種類と期を決める。自分の割り当て → 知っている書き方 → 覚えた書き方の順に見る（仕様書 3.8） */
+export function readEvent(
+  calendar: UniversityCalendar,
+  { id, rawTitle, start }: Unread,
+  { learnedPatterns, eventAssignments }: Learned,
+): Reading {
+  const assigned = eventAssignments.find((a) => a.eventId === id && a.rawTitle === rawTitle)
+  if (assigned) {
+    return { eventType: assigned.eventType, period: assigned.period, needsConfirm: false }
+  }
   const title = readEventTitle(calendar, rawTitle)
   const period = title && findPeriod(calendar, title, start)
+  if (title && period) return { eventType: title.eventType, period, needsConfirm: false }
+
+  for (const { source, pattern, eventType, confirmed } of learnedPatterns) {
+    const found = source === calendar ? matchPattern(pattern, rawTitle) : null
+    if (!found) continue
+    const learnedPeriod = findPeriod(calendar, found, start)
+    if (eventType === 'ignorable' || learnedPeriod) {
+      return { eventType, period: learnedPeriod, needsConfirm: !confirmed }
+    }
+  }
+  // 「3月期」のように、ない試験期が書いてあるときも、分からない予定として知らせる
+  return { eventType: 'unknown', period: null, needsConfirm: false }
+}
+
+const nothingLearned: Learned = { learnedPatterns: [], eventAssignments: [] }
+
+export function toCalendarEvent(
+  calendar: UniversityCalendar,
+  event: GoogleEvent,
+  learned: Learned = nothingLearned,
+): CalendarEvent {
+  const rawTitle = event.summary ?? '（名前のない予定）'
+  if (!event.start || !event.end) throw new Error(`「${rawTitle}」の日付がありません`)
+  const id = `${calendar}:${event.id}`
+  const start = readStart(event.start)
   return {
-    id: `${calendar}:${event.id}`,
+    id,
     source: calendar,
     sourceUid: event.id,
     rawTitle,
     start,
     end: readEnd(event.end),
-    // 「3月期」のように、ない試験期が書いてあるときも、分からない予定として知らせる
-    eventType: title && period ? title.eventType : 'unknown',
-    period,
+    ...readEvent(calendar, { id, rawTitle, start }, learned),
     tentative: false,
-    needsConfirm: false,
     changed: false,
   }
 }

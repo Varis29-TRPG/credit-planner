@@ -1,5 +1,6 @@
 /** 見落としやすいことを知らせる警告（F-09、仕様書 3.7） */
 import { groupByExamPeriod, isImportStale, findUnknownEvents } from '../calendar/deadlines.ts'
+import { findConfirmations } from '../calendar/learning.ts'
 import { withTentativeEvents } from '../calendar/tentative.ts'
 import { daysBetween, fiscalYearOf, type DateString } from '../domain/date.ts'
 import { listExamPeriodChoices } from '../domain/examPeriodChoice.ts'
@@ -120,6 +121,11 @@ function findCalendarWarnings(data: PlannerData, today: DateString, now: Date): 
   if (unknownCount > 0) {
     warnings.push(
       warn(`大学のカレンダーに、読み取れなかった予定が${unknownCount}件あります。「締切」の画面で確かめてください`),
+    )
+  }
+  if (findConfirmations(data, today).length > 0) {
+    warnings.push(
+      warn('新しく覚えた書き方で読んだ予定があります。「締切」の画面で、合っているか確かめてください'),
     )
   }
   return warnings

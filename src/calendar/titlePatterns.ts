@@ -1,6 +1,7 @@
 /**
  * 大学カレンダーの予定名の書き方（仕様書 3.8）。
  * 大学が書き方を変えたら、ここに足す。古い書き方も、過去の予定を読むために残す。
+ * 自分で割り当てて覚えた書き方は、記録の側（learnedPatterns）に持つ。
  */
 import { normalizeText } from '../domain/text.ts'
 import type { CalendarEventType, UniversityCalendar } from '../domain/university.ts'
@@ -68,38 +69,60 @@ const patterns: Record<UniversityCalendar, Pattern[]> = {
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // 余分な言葉が付いた予定（「延長期間」など）を取り違えないように、全体が一致したときだけ読む
-const compile = ([pattern, eventType]: Pattern) => ({
-  eventType,
-  regExp: new RegExp(
+const toRegExp = (pattern: string) =>
+  new RegExp(
     `^${escapeRegExp(normalizeText(pattern)).replace('○', '(?<month>\\d{1,2})').replace('□', '(?<term>前学期|後学期)')}$`,
-  ),
-})
+  )
+const compile = ([pattern, eventType]: Pattern) => ({ eventType, regExp: toRegExp(pattern) })
 const compiled = {
   examCalendar: patterns.examCalendar.map(compile),
   inetCalendar: patterns.inetCalendar.map(compile),
   schoolingCalendar: patterns.schoolingCalendar.map(compile),
 }
 
-export interface EventTitle {
-  eventType: CalendarEventType
+export interface TitlePeriod {
   /** 試験期・開講月の月。例：2月期なら2。学期で書いてある予定では null */
   month: number | null
   /** 前学期か後学期。月で書いてある予定では null */
   term: string | null
+}
+export interface EventTitle extends TitlePeriod {
+  eventType: CalendarEventType
+}
+
+function matchTitle(regExp: RegExp, text: string): TitlePeriod | null {
+  const match = regExp.exec(text)
+  if (!match) return null
+  const { month, term } = match.groups ?? {}
+  return { month: month === undefined ? null : Number(month), term: term ?? null }
+}
+
+/** 予定名が、その書き方に当てはまるか。当てはまれば、書いてある月か学期を返す */
+export const matchPattern = (pattern: string, title: string): TitlePeriod | null =>
+  matchTitle(toRegExp(pattern), normalizeText(title))
+
+/**
+ * 予定名から、期を表す部分を抜いて書き方にする。例：「2月期 リポート提出期限」→「○月期リポート提出期限」
+ * 期を表す部分が2つ以上あると、どちらが期か決められないので null
+ */
+export function generalizeTitle(title: string): { pattern: string; hasPeriod: boolean } | null {
+  const text = normalizeText(title)
+  // 書き方の目印と同じ文字が入っていると、区別できない
+  if (/[○□]/.test(text)) return null
+  // 「12月8日」のような日付は、期を表す部分ではない
+  const month = /\d{1,2}(?=月(?!\d))/g
+  const term = /前学期|後学期/g
+  const count = [month, term].flatMap((part) => text.match(part) ?? []).length
+  if (count > 1) return null
+  return { pattern: text.replace(month, '○').replace(term, '□'), hasPeriod: count === 1 }
 }
 
 /** 予定名を読む。知らない書き方なら null */
 export function readEventTitle(calendar: UniversityCalendar, title: string): EventTitle | null {
   const text = normalizeText(title)
   for (const { regExp, eventType } of compiled[calendar]) {
-    const groups = regExp.exec(text)?.groups
-    if (groups) {
-      return {
-        eventType,
-        month: groups.month === undefined ? null : Number(groups.month),
-        term: groups.term ?? null,
-      }
-    }
+    const found = matchTitle(regExp, text)
+    if (found) return { eventType, ...found }
   }
   return null
 }

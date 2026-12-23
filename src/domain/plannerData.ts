@@ -1,7 +1,9 @@
 import type {
   BlockedDay,
   Enrollment,
+  EventAssignment,
   Exam,
+  LearnedPattern,
   Report,
   Schooling,
   StudyTask,
@@ -13,13 +15,17 @@ import type { CalendarEvent, SyllabusEntry } from './university.ts'
 /** 保存する記録のまとまり。機能を足すごとに、ここに種類を足していく */
 export interface PlannerData {
   /** 保存の形の版。形を変えたら増やし、古い形からの直し方を storage に書く */
-  version: 9
+  version: 10
   subjects: Subject[]
   reports: Report[]
   exams: Exam[]
   schoolings: Schooling[]
   tasks: StudyTask[]
   blockedDays: BlockedDay[]
+  /** 大学の予定名の、自分で覚えさせた書き方 */
+  learnedPatterns: LearnedPattern[]
+  /** 読み取れなかった予定に、自分で割り当てた種類と期 */
+  eventAssignments: EventAssignment[]
   /** 大学のデータ。読み込み直すと置き換わる */
   syllabus: SyllabusEntry[]
   /** 学年とコース。まだ選んでいなければ null */
@@ -30,13 +36,15 @@ export interface PlannerData {
 }
 
 export const emptyPlannerData: PlannerData = {
-  version: 9,
+  version: 10,
   subjects: [],
   reports: [],
   exams: [],
   schoolings: [],
   tasks: [],
   blockedDays: [],
+  learnedPatterns: [],
+  eventAssignments: [],
   syllabus: [],
   enrollment: null,
   calendarEvents: [],
