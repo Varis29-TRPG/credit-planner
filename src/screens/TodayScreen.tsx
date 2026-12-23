@@ -64,7 +64,8 @@ export function TodayScreen({ data, onChange, onSelect }: Props) {
         </div>
       )}
       <h3>今日の作業</h3>
-      {plan.today.length === 0 && <p>今日の作業はありません。</p>}
+      {plan.isBlockedToday && <p>今日は勉強しない日です。</p>}
+      {!plan.isBlockedToday && plan.today.length === 0 && <p>今日の作業はありません。</p>}
       <ul className="cards">{plan.today.map(renderTask)}</ul>
       {isAllDone && plan.today.length > 0 && <p className="success">今日の作業は終わりました。</p>}
       {isAllDone && plan.next !== null && !showsNext && (

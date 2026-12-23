@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { applyExamCalendar } from '../calendar/deadlines.ts'
 import type { GoogleEvent } from '../calendar/parseEvents.ts'
 import { sampleEvents } from '../calendar/sampleEvents.ts'
+import { addBlockedDay } from '../domain/blockedDays.ts'
 import type { DateString } from '../domain/date.ts'
 import { emptyPlannerData, type PlannerData } from '../domain/plannerData.ts'
 import type { Subject } from '../domain/records.ts'
@@ -192,6 +193,18 @@ describe('組み直し', () => {
     ])
     expect(findPeriodChanges(after, after)).toEqual([])
   })
+})
+
+test('勉強できない日が増えて、締切に間に合わなくなったら次の期に組み直す', () => {
+  const planned = assignPeriods(setUp(1), today)
+  // 作業は4つ。1日に2つまでなので、勉強できる日が2日あれば終わる
+  const data = { ...planned, settings: { ...planned.settings, dailyMaxCredits: 1 } }
+  const replan = (end: DateString) =>
+    periodOf(assignPeriods(addBlockedDay(data, { id: 'x', start: '2026-12-25', end, memo: '' }), today))
+  expect(periodOf(data)).toBe(april)
+  // 今日と、締切日の3月2日だけ勉強できる
+  expect(replan('2027-03-01')).toBe(april)
+  expect(replan('2027-03-02')).toBe(june)
 })
 
 describe('割り振れない科目', () => {

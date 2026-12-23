@@ -60,3 +60,32 @@ test('始められる日より前には出さない', () => {
 test('目標日を過ぎていても、すべての作業に日付が付く', () => {
   expect(schedule(items('a', 20, '2026-12-01'), today, 4).size).toBe(20)
 })
+
+describe('勉強できない日', () => {
+  const byDayWith = (list: ScheduleItem[], blocked: { start: DateString; end: DateString }[]) => {
+    const days: Record<string, string[]> = {}
+    for (const [id, date] of schedule(list, today, 4, blocked)) (days[date.slice(5)] ??= []).push(id)
+    return days
+  }
+
+  test('その日を飛ばし、残りの日に増やして間に合わせる', () => {
+    const blocked = [{ start: '2027-01-02', end: '2027-01-03' }] as const
+    expect(byDayWith(items('a', 4, '2027-01-04'), [...blocked])).toEqual({
+      '01-01': ['a1', 'a2'],
+      '01-04': ['a3', 'a4'],
+    })
+  })
+
+  test('重なった期間を登録しても、日数を二重に引かない', () => {
+    const once = byDayWith(items('a', 9, '2027-01-10'), [{ start: '2027-01-02', end: '2027-01-05' }])
+    const twice = byDayWith(items('a', 9, '2027-01-10'), [
+      { start: '2027-01-04', end: '2027-01-05' },
+      { start: '2027-01-02', end: '2027-01-05' },
+    ])
+    expect(twice).toEqual(once)
+  })
+
+  test('最初の日が勉強できない日なら、次の日から始める', () => {
+    expect(Object.keys(byDayWith(items('a', 1, '2027-02-01'), [{ start: today, end: today }]))).toEqual(['01-02'])
+  })
+})

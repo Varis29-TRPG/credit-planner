@@ -39,6 +39,11 @@ test('版5の作業から、使わなくなった予定日を外して引き継�
   })
 })
 
+test('版6の記録に、勉強できない日の入れ物を足す', async () => {
+  const old = JSON.stringify({ ...emptyPlannerData, version: 6, blockedDays: undefined })
+  expect(await createBrowserStore(fakeStorage(old)).load()).toEqual(emptyPlannerData)
+})
+
 test('版3で保存したシラバスも、中身を残したまま引き継ぐ', async () => {
   const old = JSON.stringify({ ...emptyPlannerData, version: 3, enrollment: undefined, syllabus: [{ code: 'ZA01' }] })
   expect(await createBrowserStore(fakeStorage(old)).load()).toEqual({

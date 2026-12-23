@@ -11,6 +11,7 @@ import { PlanChanges } from './screens/PlanChanges.tsx'
 import { SubjectDetailScreen } from './screens/SubjectDetailScreen.tsx'
 import { SubjectListScreen } from './screens/SubjectListScreen.tsx'
 import { TodayScreen } from './screens/TodayScreen.tsx'
+import { YearPlanScreen } from './screens/YearPlanScreen.tsx'
 import { createBrowserStore } from './storage/browserStore.ts'
 
 const store = createBrowserStore(localStorage)
@@ -19,6 +20,7 @@ const calendarApiKey = import.meta.env.VITE_GOOGLE_CALENDAR_API_KEY
 const screenLabels = {
   today: '今日',
   subjects: '科目一覧',
+  plan: '計画',
   deadlines: '締切',
   import: '成績の取り込み',
 } as const
@@ -136,6 +138,7 @@ function App() {
               onBack={() => openScreen('subjects')}
             />
           )}
+          {screen === 'plan' && <YearPlanScreen data={data} onChange={saveChange} />}
           {screen === 'deadlines' && (
             <DeadlineScreen
               data={data}

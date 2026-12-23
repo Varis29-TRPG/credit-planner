@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { applyExamCalendar } from '../calendar/deadlines.ts'
 import { sampleEvents } from '../calendar/sampleEvents.ts'
+import { addBlockedDay } from '../domain/blockedDays.ts'
 import type { DateString } from '../domain/date.ts'
 import type { PeriodId } from '../domain/period.ts'
 import { emptyPlannerData, type PlannerData } from '../domain/plannerData.ts'
@@ -164,5 +165,39 @@ describe('一番近い締切', () => {
 
   test('締切がなければ null', () => {
     expect(findNearestDeadline(emptyPlannerData, start)).toBeNull()
+  })
+})
+
+describe('勉強できない日', () => {
+  const block = (data: PlannerData, from: DateString, end: DateString) =>
+    addBlockedDay(data, { id: `${from}`, start: from, end, memo: '' })
+
+  test('作業を出さず、先にやる作業だけを用意する', () => {
+    const plan = buildStudyPlan(block(planned, start, '2026-11-21'), start)
+    expect(plan).toMatchObject({ today: [], isBlockedToday: true })
+    expect(plan.next?.task.id).toBe('ZB03:read:1')
+    expect(plan.plannedDates.get('ZB03:read:1')).toBe('2026-11-22')
+  })
+
+  test('その日に済ませた作業は、今日の作業に残る', () => {
+    const done = setTaskStatus(block(planned, start, start), 'ZB03:read:1', 'done', start)
+    expect(ids(done, start)).toEqual(['ZB03:read:1'])
+  })
+
+  const submitted = updateReport(planned, 'ZB03:basic', { status: 'passed' })
+  const ready = completeTasksUpTo(submitted, 'ZB03:writeReport:basic', start)
+  const examDate = (data: PlannerData, today: DateString) =>
+    buildStudyPlan(data, today).plannedDates.get('ZB03:takeExam')
+
+  test('試験は、試験期間の中で最初の勉強できる日に出す', () => {
+    const trip = block(ready, '2027-02-04', '2027-02-07')
+    expect(examDate(trip, '2027-02-01')).toBe('2027-02-08')
+    const missed = postponeTask(block(ready, '2027-02-06', '2027-02-07'), 'ZB03:takeExam', false, '2027-02-05')
+    expect(examDate(missed, '2027-02-05')).toBe('2027-02-08')
+  })
+
+  test('試験を受けられる日が残っていなければ、知らせる', () => {
+    const plan = buildStudyPlan(block(ready, '2027-02-01', '2027-02-20'), start)
+    expect(plan.problems.join()).toContain('受けられる日が残っていません')
   })
 })

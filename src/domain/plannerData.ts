@@ -1,15 +1,16 @@
-import type { Enrollment, Exam, Report, StudyTask, Subject } from './records.ts'
+import type { BlockedDay, Enrollment, Exam, Report, StudyTask, Subject } from './records.ts'
 import { defaultSettings, type Settings } from './settings.ts'
 import type { CalendarEvent, SyllabusEntry } from './university.ts'
 
 /** 保存する記録のまとまり。機能を足すごとに、ここに種類を足していく */
 export interface PlannerData {
   /** 保存の形の版。形を変えたら増やし、古い形からの直し方を storage に書く */
-  version: 6
+  version: 7
   subjects: Subject[]
   reports: Report[]
   exams: Exam[]
   tasks: StudyTask[]
+  blockedDays: BlockedDay[]
   /** 大学のデータ。読み込み直すと置き換わる */
   syllabus: SyllabusEntry[]
   /** 学年とコース。まだ選んでいなければ null */
@@ -20,11 +21,12 @@ export interface PlannerData {
 }
 
 export const emptyPlannerData: PlannerData = {
-  version: 6,
+  version: 7,
   subjects: [],
   reports: [],
   exams: [],
   tasks: [],
+  blockedDays: [],
   syllabus: [],
   enrollment: null,
   calendarEvents: [],

@@ -79,9 +79,9 @@ function findLateSubjects(
   items: PlanItem[],
   lenientCodes: Set<string>,
   today: DateString,
-  dailyMax: number,
+  { settings, blockedDays }: PlannerData,
 ): Set<string> {
-  const dates = schedule(items, today, dailyMax)
+  const dates = schedule(items, today, settings.dailyMaxCredits, blockedDays)
   return new Set(
     items.flatMap(({ id, subjectCode, goal, limit }) => {
       const date = dates.get(id)
@@ -101,7 +101,7 @@ export function assignPeriods(data: PlannerData, today: DateString): PlannerData
     (subject) => isAssignable(subject) && !isHeld(data, subject, deadlines, today),
   )
   const targetCodes = new Set(targets.map(({ code }) => code))
-  const { dailyMaxCredits, bufferDays } = data.settings
+  const { bufferDays } = data.settings
 
   // 動かす科目をいったん全部外してから、1科目ずつ入れていく
   let working: PlannerData = {
@@ -115,7 +115,7 @@ export function assignPeriods(data: PlannerData, today: DateString): PlannerData
   )
   /** 本当の締切までなら動かさない科目（いま計画している期にそのまま残る科目） */
   const lenient = new Set<string>()
-  let late = findLateSubjects(items, lenient, today, dailyMaxCredits)
+  let late = findLateSubjects(items, lenient, today, data)
 
   for (const { code, plannedPeriod: current } of sortByPriority(data, targets, today)) {
     const subject = working.subjects.find((s) => s.code === code)
@@ -136,7 +136,7 @@ export function assignPeriods(data: PlannerData, today: DateString): PlannerData
 
       const nextItems = [...items, ...plan.items]
       const nextLenient = isCurrent ? new Set([...lenient, code]) : lenient
-      const nextLate = findLateSubjects(nextItems, nextLenient, today, dailyMaxCredits)
+      const nextLate = findLateSubjects(nextItems, nextLenient, today, data)
       if ([...nextLate].some((lateCode) => !late.has(lateCode))) continue
 
       working = replaceSubject(working, candidate)

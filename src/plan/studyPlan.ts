@@ -1,6 +1,7 @@
 /** 記録と締切から、今日やることと、これからの予定日を決める（仕様書 3.4、3.9、3.15） */
 import { groupByExamPeriod, type PeriodDeadlines } from '../calendar/deadlines.ts'
 import { withTentativeEvents } from '../calendar/tentative.ts'
+import { firstStudyDay, isBlocked } from '../domain/blockedDays.ts'
 import { addDays, type DateString } from '../domain/date.ts'
 import { formatPeriodId } from '../domain/period.ts'
 import type { PlannerData } from '../domain/plannerData.ts'
@@ -23,6 +24,8 @@ export interface StudyPlan {
   plannedDates: Map<string, DateString>
   /** 計画できない・間に合わない見込みなど、必ず知らせること（N-09） */
   problems: string[]
+  /** 今日は「勉強できない日」か */
+  isBlockedToday: boolean
   /** 仮の締切で計画している試験期 */
   tentativePeriods: string[]
 }
@@ -115,11 +118,20 @@ export function planSubject(
       problem: `${name}：${period}の試験期間が終わりました。受けたら結果を入れ、受けられなかったら受ける試験期を選び直してください`,
     }
   }
-  return {
-    items,
-    examDate: { task: examTask, date: later(examPeriod.start, today) },
-    problem: null,
+  // 今日できなかった試験は、明日からの日を探す
+  const earliest = later(
+    examPeriod.start,
+    examTask.postponedOn === today ? addDays(today, 1) : today,
+  )
+  const date = firstStudyDay(data.blockedDays, earliest, examPeriod.end)
+  if (date === null) {
+    return {
+      items,
+      examDate: null,
+      problem: `${name}：${period}の試験期間（${examPeriod.end}まで）に、試験を受けられる日が残っていません`,
+    }
   }
+  return { items, examDate: { task: examTask, date }, problem: null }
 }
 
 /** 試験期ごとの締切（仮のものを含む） */
@@ -159,7 +171,7 @@ export function buildStudyPlan(data: PlannerData, today: DateString): StudyPlan 
   }
 
   const { dailyMaxCredits } = data.settings
-  const morning = schedule(items, today, dailyMaxCredits)
+  const morning = schedule(items, today, dailyMaxCredits, data.blockedDays)
   const todayIds = new Set([...morning].flatMap(([id, date]) => (date === today ? [id] : [])))
 
   // 今日の残りはそのまま今日に置き、それ以外を明日から割り振り直す
@@ -169,15 +181,14 @@ export function buildStudyPlan(data: PlannerData, today: DateString): StudyPlan 
     items.filter(({ id }) => isOpen(id) && !isLeftForToday(id)),
     addDays(today, 1),
     dailyMaxCredits,
+    data.blockedDays,
   )
   // 学習を始められる日がまだ先の科目は、前倒しの候補にしない
   const canStart = new Set(items.flatMap((item) => (item.availableFrom <= today ? [item.id] : [])))
   const nextId = [...plannedDates.keys()].find((id) => canStart.has(id))
   for (const { id } of items) if (isOpen(id) && isLeftForToday(id)) plannedDates.set(id, today)
   for (const { task, date } of examDates) {
-    if (task.status !== 'done') {
-      plannedDates.set(task.id, task.postponedOn === today ? addDays(date, 1) : date)
-    }
+    if (task.status !== 'done') plannedDates.set(task.id, date)
   }
 
   // 目標日より後ろになった作業があれば、科目ごとに1回だけ知らせる
@@ -211,6 +222,7 @@ export function buildStudyPlan(data: PlannerData, today: DateString): StudyPlan 
     next: (next && toTodayTask(next)[0]) ?? null,
     plannedDates,
     problems,
+    isBlockedToday: isBlocked(data.blockedDays, today),
     tentativePeriods: [...tentativePeriods],
   }
 }
