@@ -373,6 +373,13 @@ header.row {
   color: #52606d;
 }
 
+/* 新しい版の知らせ。下に動かしても見えるように、上に固定する */
+.update {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
 /* ---- スマホ（幅が狭い画面） ---- */
 @media (max-width: 40rem) {
   main {
