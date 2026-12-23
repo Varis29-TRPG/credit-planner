@@ -3,6 +3,7 @@ import { fiscalYearOf, todayInJapan } from '../domain/date.ts'
 import { formatPeriodId } from '../domain/period.ts'
 import type { PlannerData } from '../domain/plannerData.ts'
 import { gradeLabels, routeLabels, subjectStatusLabels, type Subject } from '../domain/records.ts'
+import { findWarnings } from '../plan/warnings.ts'
 import { findSyllabusEntry } from '../syllabus/studyTasks.ts'
 import { CompletionMarks } from './CompletionMarks.tsx'
 import { describeTarget } from './creditText.ts'
@@ -30,7 +31,9 @@ export function SubjectListScreen({ data, onSelect, onChange }: Props) {
       </section>
     )
   }
-  const fiscalYear = fiscalYearOf(todayInJapan())
+  const today = todayInJapan()
+  const fiscalYear = fiscalYearOf(today)
+  const warnedCodes = new Set(findWarnings(data, today).map(({ subjectCode }) => subjectCode))
   const groups = groupSubjects(data.subjects)
   return (
     <section>
@@ -55,6 +58,7 @@ export function SubjectListScreen({ data, onSelect, onChange }: Props) {
                 <SubjectCard
                   key={subject.code}
                   subject={subject}
+                  hasWarning={warnedCodes.has(subject.code)}
                   onSelect={() => onSelect(subject.code)}
                   textbookTitle={findSyllabusEntry(data, subject.code)?.textbook.title}
                 />
@@ -100,12 +104,13 @@ function Summary({ summary, fiscalYear, target }: SummaryProps) {
 
 interface SubjectCardProps {
   subject: Subject
+  hasWarning: boolean
   onSelect: () => void
   /** シラバスのデータがなければ undefined */
   textbookTitle: string | undefined
 }
 
-function SubjectCard({ subject, onSelect, textbookTitle }: SubjectCardProps) {
+function SubjectCard({ subject, hasWarning, onSelect, textbookTitle }: SubjectCardProps) {
   const isFinished = subject.status === 'completed' || subject.status === 'recognized'
   const details = [
     subject.code,
@@ -122,6 +127,7 @@ function SubjectCard({ subject, onSelect, textbookTitle }: SubjectCardProps) {
           {subject.name ?? subject.shortName}
         </button>
         <span className={`tag status-${subject.status}`}>{subjectStatusLabels[subject.status]}</span>
+        {hasWarning && <span className="tag warned">要確認</span>}
       </div>
       <p className="note">{details.filter(Boolean).join('／')}</p>
       {textbookTitle && <p className="note">教材：『{textbookTitle}』</p>}

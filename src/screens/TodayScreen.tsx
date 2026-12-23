@@ -7,10 +7,11 @@ import { postponeTask, resumeTask, setTaskStatus } from '../domain/subjectEdit.t
 import { summarizeCredits } from '../domain/subjectSummary.ts'
 import { findNearestDeadline } from '../plan/nearestDeadline.ts'
 import { buildStudyPlan, type TodayTask } from '../plan/studyPlan.ts'
+import { findWarnings } from '../plan/warnings.ts'
 import { findSyllabusEntry } from '../syllabus/studyTasks.ts'
 import { describeTarget } from './creditText.ts'
 import { formatDate } from './eventText.ts'
-import { UnplacedSubjects } from './UnplacedSubjects.tsx'
+import { WarningList } from './WarningList.tsx'
 
 interface Props {
   data: PlannerData
@@ -53,15 +54,7 @@ export function TodayScreen({ data, onChange, onSelect }: Props) {
     <section>
       <h2>{formatDate(today)}</h2>
       <NearestDeadlineText data={data} today={today} />
-      {plan.problems.length > 0 && (
-        <div role="alert" className="alert">
-          <ul>
-            {plan.problems.map((problem) => (
-              <li key={problem}>{problem}</li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <WarningList warnings={findWarnings(data, today)} onSelect={onSelect} />
       <h3>今日の作業</h3>
       {plan.isBlockedToday && <p>今日は勉強しない日です。</p>}
       {!plan.isBlockedToday && plan.today.length === 0 && <p>今日の作業はありません。</p>}
@@ -81,7 +74,6 @@ export function TodayScreen({ data, onChange, onSelect }: Props) {
           は、締切がまだ発表されていないので、前の年から推定した仮の日付で計画しています。
         </p>
       )}
-      <UnplacedSubjects data={data} onSelect={onSelect} />
       {data.subjects.length > 0 && (
         <p>
           {describeTarget(

@@ -149,7 +149,7 @@ describe('組み直し', () => {
     // 自分で決めた科目が間に合わなくなっても、動かさずに知らせる
     const later = assignPeriods(data, '2027-03-10')
     expect(periodOf(later, 'ZD03')).toBe(april)
-    expect(buildStudyPlan(later, '2027-03-10').problems.join()).toContain('リポート締切を過ぎている')
+    expect(buildStudyPlan(later, '2027-03-10').problems.map((p) => p.message).join()).toContain('リポート締切を過ぎている')
   })
 
   test('何度組み直しても、同じ結果になる', () => {

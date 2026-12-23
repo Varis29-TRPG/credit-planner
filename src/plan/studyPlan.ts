@@ -15,6 +15,13 @@ export interface TodayTask {
   subject: Subject
 }
 
+export interface PlanProblem {
+  /** urgent：締切に間に合わない・計画できない。info：目標日を過ぎるが、締切には間に合う */
+  level: 'urgent' | 'info'
+  subjectCode: string
+  message: string
+}
+
 export interface StudyPlan {
   /** 今日の作業。今日完了したものや、今日はやめたものも含む */
   today: TodayTask[]
@@ -23,7 +30,7 @@ export interface StudyPlan {
   /** これからの作業の予定日 */
   plannedDates: Map<string, DateString>
   /** 計画できない・間に合わない見込みなど、必ず知らせること（N-09） */
-  problems: string[]
+  problems: PlanProblem[]
   /** 今日は「勉強できない日」か */
   isBlockedToday: boolean
   /** 仮の締切で計画している試験期 */
@@ -151,7 +158,7 @@ export function buildStudyPlan(data: PlannerData, today: DateString): StudyPlan 
     const subject = subjects.get(task.subjectCode)
     return subject ? [{ task, subject }] : []
   }
-  const problems: string[] = []
+  const problems: PlanProblem[] = []
   const tentativePeriods = new Set<string>()
   const items: PlanItem[] = []
   const examDates: { task: StudyTask; date: DateString }[] = []
@@ -160,7 +167,9 @@ export function buildStudyPlan(data: PlannerData, today: DateString): StudyPlan 
     if (!subject.plannedPeriod || isFinishedSubject(subject)) continue
     const group = deadlines.get(subject.plannedPeriod)
     const plan = planSubject(data, subject, group, today)
-    if (plan.problem) problems.push(plan.problem)
+    if (plan.problem) {
+      problems.push({ level: 'urgent', subjectCode: subject.code, message: plan.problem })
+    }
     items.push(...plan.items)
     if (plan.examDate) examDates.push(plan.examDate)
     const usesTentative =
@@ -192,17 +201,28 @@ export function buildStudyPlan(data: PlannerData, today: DateString): StudyPlan 
   }
 
   // 目標日より後ろになった作業があれば、科目ごとに1回だけ知らせる
-  const lateCodes = new Set(
-    items.flatMap(({ id, goal }) => {
-      const date = plannedDates.get(id)
-      return date && date > goal ? [tasks.get(id)?.subjectCode] : []
-    }),
-  )
   for (const subject of data.subjects) {
-    if (!lateCodes.has(subject.code) || !subject.plannedPeriod) continue
-    problems.push(
-      `${subject.name ?? subject.shortName}：今の進み方では、${formatPeriodId(subject.plannedPeriod)}の締切に間に合わないおそれがあります`,
-    )
+    if (!subject.plannedPeriod) continue
+    const own = items.filter(({ subjectCode }) => subjectCode === subject.code)
+    const isAfter = ({ id }: PlanItem, last: DateString) => {
+      const date = plannedDates.get(id)
+      return date !== undefined && date > last
+    }
+    const name = subject.name ?? subject.shortName
+    const period = formatPeriodId(subject.plannedPeriod)
+    if (own.some((item) => isAfter(item, item.limit))) {
+      problems.push({
+        level: 'urgent',
+        subjectCode: subject.code,
+        message: `${name}：今の進み方では、${period}に間に合いません`,
+      })
+    } else if (own.some((item) => isAfter(item, item.goal))) {
+      problems.push({
+        level: 'info',
+        subjectCode: subject.code,
+        message: `${name}：${period}の締切には間に合いますが、余裕がなくなる見込みです`,
+      })
+    }
   }
 
   const examIds = new Set(examDates.flatMap(({ task, date }) => (date === today ? [task.id] : [])))

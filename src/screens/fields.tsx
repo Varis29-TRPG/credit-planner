@@ -60,9 +60,13 @@ export function ArrivalFields({ choice, onChange }: ArrivalFieldsProps) {
           </select>
         </label>
       )}
-      {choice?.arrival === 'additional' && (
+      {choice && (choice.arrival === 'additional' || choice.availableFrom !== null) && (
         <DateField
-          label="テキストが届く見込み日（申込の約2週間後）"
+          label={
+            choice.arrival === 'additional'
+              ? 'テキストが届く見込み日（申込の約2週間後）'
+              : '学習を始められる日'
+          }
           value={choice.availableFrom}
           onChange={(availableFrom) => onChange({ ...choice, availableFrom })}
         />

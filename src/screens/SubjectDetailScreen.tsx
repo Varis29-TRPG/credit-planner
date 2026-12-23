@@ -31,10 +31,12 @@ import {
   subjectCategoryLabels,
   type SyllabusEntry,
 } from '../domain/university.ts'
+import { findWarnings } from '../plan/warnings.ts'
 import { applySyllabus, findSyllabusEntry } from '../syllabus/studyTasks.ts'
 import { ArrivalFields, DateField, SelectField, TextField } from './fields.tsx'
 import { ExamPeriodSection } from './ExamPeriodSection.tsx'
 import { TaskList } from './TaskList.tsx'
+import { WarningList } from './WarningList.tsx'
 
 interface Props {
   data: PlannerData
@@ -48,12 +50,16 @@ type SectionProps = Omit<Props, 'onBack'>
 export function SubjectDetailScreen({ data, subject, onChange, onBack }: Props) {
   const entry = findSyllabusEntry(data, subject.code)
   const props = { data, subject, onChange }
+  const warnings = findWarnings(data, todayInJapan()).filter(
+    ({ subjectCode }) => subjectCode === subject.code,
+  )
   return (
     <section>
       <button type="button" onClick={onBack}>
         ← 科目一覧に戻る
       </button>
       <h2>{subject.name ?? subject.shortName}</h2>
+      <WarningList warnings={warnings} />
       <BasicInfo {...props} entry={entry} />
       {!isFinishedSubject(subject) && <RouteSection {...props} entry={entry} />}
       <ResultSection {...props} />
@@ -83,6 +89,7 @@ function BasicInfo({ data, subject, onChange, entry }: SectionProps & { entry?: 
       '受けられる最初の試験期',
       subject.earliestExamPeriod ? formatPeriodId(subject.earliestExamPeriod) : '制限なし',
     ])
+    if (subject.availableFrom) facts.push(['学習を始められる日', subject.availableFrom])
   }
   return (
     <>

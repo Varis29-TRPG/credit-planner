@@ -356,3 +356,8 @@ button[aria-pressed='true'] {
 .entry > summary {
   cursor: pointer;
 }
+
+.warned {
+  background: #fde2df;
+  color: #8a1c12;
+}

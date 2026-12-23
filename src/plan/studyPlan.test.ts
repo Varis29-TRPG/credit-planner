@@ -119,7 +119,7 @@ describe('試験を受ける日', () => {
     expect(ids(ready, '2027-02-11')).toEqual(['ZB03:takeExam'])
     const plan = buildStudyPlan(ready, '2027-02-12')
     expect(plan.today).toEqual([])
-    expect(plan.problems.join()).toContain('試験期間が終わりました')
+    expect(plan.problems.map((p) => p.message).join()).toContain('試験期間が終わりました')
   })
 
   test('リポートを出していない科目の試験は出さない', () => {
@@ -128,7 +128,7 @@ describe('試験を受ける日', () => {
 })
 
 describe('知らせること', () => {
-  const problems = (data: PlannerData, today: DateString) => buildStudyPlan(data, today).problems.join('\n')
+  const problems = (data: PlannerData, today: DateString) => buildStudyPlan(data, today).problems.map((p) => p.message).join('\n')
 
   test('リポート締切を過ぎた・締切が分からない', () => {
     expect(problems(planned, '2026-12-08')).not.toContain('締切を過ぎている')
@@ -139,7 +139,7 @@ describe('知らせること', () => {
   test('1日の上限のせいで間に合わない見込み', () => {
     const all = ['ZB01', 'ZB02', 'ZB03'].reduce((data, code) => setExamPeriod(data, code, february), initial)
     expect(problems(all, start)).toBe('')
-    expect(problems(all, '2026-12-08')).toContain('間に合わないおそれ')
+    expect(problems(all, '2026-12-08')).toContain('間に合いません')
   })
 
   test('仮の締切で計画している期', () => {
@@ -198,6 +198,6 @@ describe('勉強できない日', () => {
 
   test('試験を受けられる日が残っていなければ、知らせる', () => {
     const plan = buildStudyPlan(block(ready, '2027-02-01', '2027-02-20'), start)
-    expect(plan.problems.join()).toContain('受けられる日が残っていません')
+    expect(plan.problems.map((p) => p.message).join()).toContain('受けられる日が残っていません')
   })
 })
