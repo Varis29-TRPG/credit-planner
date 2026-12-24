@@ -155,8 +155,8 @@ describe('知らせること', () => {
 
   test('仮の締切で計画している期', () => {
     const next = setExamPeriod(initial, 'ZB03', 'exam:2027:2月期')
-    expect(buildStudyPlan(next, start).tentativePeriods).toEqual(['2028年2月期（2027年度）'])
-    expect(buildStudyPlan(planned, start).tentativePeriods).toEqual([])
+    expect(buildStudyPlan(next, start).estimatedPeriods).toEqual(['2028年2月期（2027年度）'])
+    expect(buildStudyPlan(planned, start).estimatedPeriods).toEqual([])
   })
 })
 

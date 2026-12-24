@@ -111,9 +111,9 @@ export function TodayScreen({ data, onChange, onSelect, onOpenSchooling }: Props
         <div>
           <NearestDeadlineCard data={data} today={today} />
           {data.subjects.length > 0 && <CreditCard data={data} fiscalYear={fiscalYearOf(today)} />}
-          {plan.tentativePeriods.length > 0 && (
+          {plan.estimatedPeriods.length > 0 && (
             <p className="note">
-              {plan.tentativePeriods.join('、')}
+              {plan.estimatedPeriods.join('、')}
               は、締切がまだ発表されていないので、前の年から推定した仮の日付で計画しています。
             </p>
           )}

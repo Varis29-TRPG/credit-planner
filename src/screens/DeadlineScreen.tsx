@@ -17,6 +17,7 @@ import type { PlannerData } from '../domain/plannerData.ts'
 import type { CalendarEvent } from '../domain/university.ts'
 import { setWebTrialDone } from '../plan/procedures.ts'
 import { describeTiming, formatRange } from './eventText.ts'
+import { ExamScheduleSection } from './ExamScheduleSection.tsx'
 import { ConfirmationList, LearnedList, UnreadEventList } from './UnreadEvents.tsx'
 
 export interface ImportState {
@@ -29,13 +30,15 @@ interface Props {
   importState: ImportState
   onImport: () => void
   onChange: (data: PlannerData) => void
+  /** 保存できたかを待つ。日程表の読み込みに使う */
+  onSave: (data: PlannerData) => Promise<void>
 }
 
-export function DeadlineScreen({ data, importState, onImport, onChange }: Props) {
+export function DeadlineScreen({ data, importState, onImport, onChange, onSave }: Props) {
   const today = todayInJapan()
   const { lastImportedAt } = data.settings
   const isStale = isImportStale(data)
-  const periods = groupByExamPeriod(withTentativeEvents(data.calendarEvents, today))
+  const periods = groupByExamPeriod(withTentativeEvents(data, today))
   const isOver = ({ events }: PeriodDeadlines) =>
     Object.values(events).every((event) => event.end < today)
   const current = periods.filter((period) => !isOver(period))
@@ -77,7 +80,7 @@ export function DeadlineScreen({ data, importState, onImport, onChange }: Props)
       <h3>科目修得試験</h3>
       {current.length > 0 && (
         <p className="note">
-          「（仮）」は、大学のカレンダーにまだ載っていないので、前の年の日付から推定したものです。載ったら自動で置き換わります。
+          「仮」は、大学のカレンダーにまだ載っていない日付です。載ったら自動で置き換わります。「日程表より」は大学が発表した日付（体験版締切だけは申込期間から計算）、「推定」は前の年の日付から推定したものです。
         </p>
       )}
       {current.map((period) => (
@@ -92,9 +95,10 @@ export function DeadlineScreen({ data, importState, onImport, onChange }: Props)
         </details>
       )}
       <SchoolingSection
-        events={withTentativeEvents(data.calendarEvents, today)}
+        events={withTentativeEvents(data, today)}
         today={today}
       />
+      <ExamScheduleSection data={data} today={today} onSave={onSave} />
       <LearnedList data={data} onChange={onChange} />
     </section>
   )

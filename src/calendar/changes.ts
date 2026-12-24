@@ -32,13 +32,15 @@ export function updateChanges(
   }
 
   const changes = new Map(waiting.map((change) => [change.eventId, change]))
-  const record = (old: Omit<CalendarChange, 'to'>, next: CalendarEvent | undefined) => {
-    const from = changes.get(old.eventId)?.from ?? old.from
+  const record = (old: Omit<CalendarChange, 'to' | 'fromSchedule'>, next: CalendarEvent | undefined) => {
+    const waitingChange = changes.get(old.eventId)
+    const from = waitingChange?.from ?? old.from
     changes.delete(old.eventId)
     if (next && isSameRange(from, next)) return
     const eventId = next?.id ?? old.eventId
     const { eventType, period } = old
-    changes.set(eventId, { eventId, eventType, period, from, to: next ? rangeOf(next) : null })
+    const fromSchedule = waitingChange?.fromSchedule ?? false
+    changes.set(eventId, { eventId, eventType, period, from, to: next ? rangeOf(next) : null, fromSchedule })
   }
 
   // 前に消えた予定が、また載った

@@ -194,7 +194,7 @@ describe('スクーリングのカレンダー', () => {
   })
 
   test('次の学期は、前の年の52週後から推定する', () => {
-    const terms = groupByInetTerm(withTentativeEvents(data.calendarEvents, '2026-12-24'))
+    const terms = groupByInetTerm(withTentativeEvents(data, '2026-12-24'))
     const next = terms.find(({ period }) => period === 'inetTerm:2027:後学期')
     expect(next?.events.inetViewing).toMatchObject({ start: '2027-12-13', tentative: true })
   })

@@ -256,6 +256,7 @@ function App({
               importState={importState}
               onImport={() => void importDeadlines()}
               onChange={saveChange}
+              onSave={save}
             />
           )}
           {screen === 'import' && <ImportScreen data={data} onSave={save} sampleGradePage={sampleGradePage} />}

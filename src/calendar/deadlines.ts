@@ -15,6 +15,7 @@ import {
   type UniversityCalendar,
 } from '../domain/university.ts'
 import { updateChanges } from './changes.ts'
+import { findScheduleDifferences } from './examSchedule.ts'
 import { toCalendarEvent, type GoogleEvent } from './parseEvents.ts'
 
 /** 試験を受けるのに必要な締切。早いものから順に並ぶはずの順番 */
@@ -69,6 +70,16 @@ export function applyCalendars(
     const before = calendarEvents.filter((event) => event.source === calendar)
     const after = events.map((event) => toCalendarEvent(calendar, event, data))
     calendarChanges = updateChanges(calendarChanges, before, after, today)
+    // 新しく載った予定は、日程表の日付とも比べる。前から載っていたものは、もう比べてある
+    const known = new Set(before.map(({ eventType, period }) => `${eventType}:${period}`))
+    const listed = after.filter(({ eventType, period }) => !known.has(`${eventType}:${period}`))
+    const reported = new Set(calendarChanges.map(({ eventId }) => eventId))
+    calendarChanges = [
+      ...calendarChanges,
+      ...findScheduleDifferences(data.examSchedules, listed, today).filter(
+        ({ eventId }) => !reported.has(eventId),
+      ),
+    ]
     calendarEvents = [...calendarEvents.filter((event) => event.source !== calendar), ...after]
   }
   const settings = importedAt

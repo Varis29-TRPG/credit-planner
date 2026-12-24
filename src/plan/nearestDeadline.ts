@@ -76,7 +76,7 @@ export function findNearestDeadline(data: PlannerData, today: DateString): Neare
   // 体験版は、一度受けていれば受け直さなくてよい
   if (!data.settings.webTrialDone) types.push('webTrialDeadline')
 
-  const candidates = groupByExamPeriod(withTentativeEvents(data.calendarEvents, today))
+  const candidates = groupByExamPeriod(withTentativeEvents(data, today))
     .filter(({ period }) => planned.size === 0 || planned.has(period))
     .flatMap(({ period, events }) =>
       types.flatMap((type): NearestDeadline[] => {

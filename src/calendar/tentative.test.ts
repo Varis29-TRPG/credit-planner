@@ -22,7 +22,7 @@ const april2026 = [
 ]
 const read = (events: GoogleEvent[]) => applyCalendars(emptyPlannerData, { examCalendar: events }, new Date()).calendarEvents
 const april2027 = (events: GoogleEvent[]) =>
-  groupByExamPeriod(withTentativeEvents(read(events), today)).find((g) => g.period === 'exam:2027:4月期')!
+  groupByExamPeriod(withTentativeEvents({ calendarEvents: read(events), examSchedules: [] }, today)).find((g) => g.period === 'exam:2027:4月期')!
 
 test('載っていない期の締切を、前の年の同じ曜日から推定する', () => {
   const { events, problems } = april2027(april2026)
@@ -46,7 +46,7 @@ test('一部だけ載っている期は、読み落としかもしれないの�
 
 test('来年度の2月期は、今年度の2月期から推定する。もとの予定は変えない', () => {
   const events = read(sampleEvents)
-  const all = withTentativeEvents(events, today)
+  const all = withTentativeEvents({ calendarEvents: events, examSchedules: [] }, today)
   expect(all.slice(0, events.length)).toEqual(events)
   const next = all.find((e) => e.period === 'exam:2027:2月期' && e.eventType === 'reportDeadline')
   expect(next?.start).toBe('2027-12-07')

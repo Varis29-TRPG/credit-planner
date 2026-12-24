@@ -45,8 +45,8 @@ export interface StudyPlan {
   problems: PlanProblem[]
   /** 今日は「勉強できない日」か */
   isBlockedToday: boolean
-  /** 仮の締切で計画している試験期 */
-  tentativePeriods: string[]
+  /** 前の年から推定した締切で計画している試験期・学期 */
+  estimatedPeriods: string[]
 }
 
 /** 日付が決まっていて、1日の上限に数えない作業 */
@@ -72,8 +72,8 @@ export interface SubjectPlan {
   problem: string | null
   /** 何に向けた計画か。例：2027年2月期（2026年度） */
   label: string
-  /** 仮の日程で計画しているか */
-  isTentative: boolean
+  /** 前の年から推定した日程で計画しているか */
+  isEstimated: boolean
 }
 
 /** 計画している試験期の締切に合わせて、1科目分の作業の目標日を決める */
@@ -91,7 +91,7 @@ export function planSubject(
     fixedDates: [],
     problem: null,
     label: period,
-    isTentative: Boolean(reportDeadline?.tentative || examPeriod?.tentative),
+    isEstimated: [reportDeadline, examPeriod].some((event) => event?.source === 'previousYearEstimate'),
   }
   const fail = (reason: string): SubjectPlan => ({ ...plan, problem: `${name}：${reason}` })
   if (!reportDeadline || !examPeriod) {
@@ -177,7 +177,7 @@ export function planWork(
 /** 試験期ごとの締切（仮のものを含む） */
 export const findDeadlines = (data: PlannerData, today: DateString) =>
   new Map(
-    groupByExamPeriod(withTentativeEvents(data.calendarEvents, today)).map((group) => [
+    groupByExamPeriod(withTentativeEvents(data, today)).map((group) => [
       group.period,
       group,
     ]),
@@ -193,7 +193,7 @@ export function buildStudyPlan(data: PlannerData, today: DateString): StudyPlan 
     return subject ? [{ task, subject, aim }] : []
   }
   const problems: PlanProblem[] = []
-  const tentativePeriods = new Set<string>()
+  const estimatedPeriods = new Set<string>()
   const items: PlanItem[] = []
   const fixedDates: SubjectPlan['fixedDates'] = []
   const labels = new Map<string, string>()
@@ -207,8 +207,8 @@ export function buildStudyPlan(data: PlannerData, today: DateString): StudyPlan 
     items.push(...plan.items)
     fixedDates.push(...plan.fixedDates)
     labels.set(subject.code, plan.label)
-    if (plan.isTentative && (plan.items.length > 0 || plan.fixedDates.length > 0)) {
-      tentativePeriods.add(plan.label)
+    if (plan.isEstimated && (plan.items.length > 0 || plan.fixedDates.length > 0)) {
+      estimatedPeriods.add(plan.label)
     }
   }
 
@@ -276,6 +276,6 @@ export function buildStudyPlan(data: PlannerData, today: DateString): StudyPlan 
     plannedDates,
     problems,
     isBlockedToday: isBlocked(data.blockedDays, today),
-    tentativePeriods: [...tentativePeriods],
+    estimatedPeriods: [...estimatedPeriods],
   }
 }

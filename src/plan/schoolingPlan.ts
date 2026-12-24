@@ -20,7 +20,7 @@ export function findSchoolingApplications(
   today: DateString,
 ): CalendarEvent[] {
   if (period === null) return []
-  const events = withTentativeEvents(data.calendarEvents, today)
+  const events = withTentativeEvents(data, today)
   const month = groupBySchoolingMonth(events).find((group) => group.period === period)
   if (month) return month.applications
   const application = groupByInetTerm(events).find((term) => term.period === period)?.events
@@ -84,7 +84,7 @@ export function planSchooling(
     fixedDates: [],
     problem: null,
     label: period ? `${formatPeriodId(period)}のスクーリング` : 'スクーリング',
-    isTentative: false,
+    isEstimated: false,
   }
   const withProblem = (problem: string | null): SubjectPlan => ({
     ...plan,
@@ -117,12 +117,12 @@ export function planSchooling(
     return plan
   }
 
-  const term = groupByInetTerm(withTentativeEvents(data.calendarEvents, today)).find(
+  const term = groupByInetTerm(withTentativeEvents(data, today)).find(
     (group) => group.period === schooling.term,
   )
   const { inetViewing: viewing, inetExam: exam } = term?.events ?? {}
   if (!viewing || !exam) return withProblem(`${plan.label}の日程が分からないため、計画できません`)
-  plan.isTentative = viewing.tentative || exam.tentative
+  plan.isEstimated = viewing.tentative || exam.tentative
 
   const videos = tasks.filter((task) => isOwn(task) && task.kind === 'watchVideo')
   const openVideos = open.filter((task) => videos.includes(task))

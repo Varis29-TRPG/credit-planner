@@ -9,10 +9,11 @@ interface Props {
   onConfirm: () => void
 }
 
-function describe({ from, to }: CalendarChange): string {
-  if (to === null) return `${formatRange(from)} → カレンダーから消えました`
+function describe({ from, to, fromSchedule }: CalendarChange): string {
+  const before = `${fromSchedule ? '日程表では' : ''}${formatRange(from)}`
+  if (to === null) return `${before} → カレンダーから消えました`
   const isEarlier = to.end < from.end
-  return `${formatRange(from)} → ${formatRange(to)}${isEarlier ? '（早まりました）' : ''}`
+  return `${before} → ${fromSchedule ? 'カレンダーでは' : ''}${formatRange(to)}${isEarlier ? (fromSchedule ? '（カレンダーの方が早い）' : '（早まりました）') : ''}`
 }
 
 export function CalendarChanges({ changes, onConfirm }: Props) {
@@ -21,7 +22,11 @@ export function CalendarChanges({ changes, onConfirm }: Props) {
   const hasMissing = changes.some(({ to }) => to === null)
   return (
     <div role="status" className={changes.some(isUrgentChange) ? 'alert' : 'notice'}>
-      <p>大学のカレンダーで、日程が変わりました。計画には反映してあります。</p>
+      <p>
+        {changes.every(({ fromSchedule }) => fromSchedule)
+          ? '大学のカレンダーの日付が、日程表と違います。計画にはカレンダーの日付を使っています。'
+          : '大学のカレンダーで、日程が変わりました。計画には反映してあります。'}
+      </p>
       <ul>
         {sorted.map((change) => (
           <li key={change.eventId}>

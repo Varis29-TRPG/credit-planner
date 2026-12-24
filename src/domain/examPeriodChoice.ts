@@ -77,7 +77,7 @@ export function listExamPeriodChoices(
   today: DateString,
 ): ExamPeriodChoice[] {
   const fiscalYear = fiscalYearOf(today)
-  const known = groupByExamPeriod(withTentativeEvents(data.calendarEvents, today))
+  const known = groupByExamPeriod(withTentativeEvents(data, today))
   return [fiscalYear, fiscalYear + 1]
     .flatMap((year) => examPeriodLabels.map((label) => createPeriod('exam', year, label).id))
     .flatMap((period) => {

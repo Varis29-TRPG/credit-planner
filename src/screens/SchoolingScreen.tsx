@@ -79,7 +79,7 @@ function SchoolingForm({ data, subject, onSave }: FormProps) {
   const today = todayInJapan()
   const current = findActiveSchooling(data, subject.code)
   const routes = schoolingRoutesOf(findSyllabusEntry(data, subject.code))
-  const terms = groupByInetTerm(withTentativeEvents(data.calendarEvents, today)).filter(
+  const terms = groupByInetTerm(withTentativeEvents(data, today)).filter(
     ({ events }) => (events.inetExam?.end ?? '') >= today,
   )
 
@@ -207,7 +207,7 @@ function Applications({ data, schooling, today }: ApplicationsProps) {
   const period = periodOfSchooling(schooling)
   if (period === null) return null
   const applications = findSchoolingApplications(data, period, today)
-  const term = groupByInetTerm(withTentativeEvents(data.calendarEvents, today)).find(
+  const term = groupByInetTerm(withTentativeEvents(data, today)).find(
     (group) => group.period === period,
   )
   const isOver = applications.length > 0 && applications.every(({ end }) => end < today)

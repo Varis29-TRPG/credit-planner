@@ -117,7 +117,7 @@ function findCalendarWarnings(data: PlannerData, today: DateString, now: Date): 
     warnings.push(warn('締切を7日以上読み直せていません。「締切」の画面で読み直してください'))
   }
   for (const { period, events, problems } of groupByExamPeriod(
-    withTentativeEvents(data.calendarEvents, today),
+    withTentativeEvents(data, today),
   )) {
     const isOver = Object.values(events).every((event) => event.end < today)
     if (isOver) continue

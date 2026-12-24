@@ -59,7 +59,7 @@ function findEntries(data: PlannerData, period: PeriodId): PeriodEntry[] {
 }
 
 function findSchoolings(data: PlannerData, fiscalYear: number, today: DateString): SchoolingEntry[] {
-  const terms = groupByInetTerm(withTentativeEvents(data.calendarEvents, today))
+  const terms = groupByInetTerm(withTentativeEvents(data, today))
   return data.subjects
     .flatMap((subject): SchoolingEntry[] => {
       const schooling = findActiveSchooling(data, subject.code)

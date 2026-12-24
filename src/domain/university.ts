@@ -3,7 +3,7 @@
  * 取り込み直しで置き換わるため、自分の記録（records.ts）とは分けて持つ（仕様書 2.2）。
  */
 import type { DateString } from './date.ts'
-import type { PeriodId } from './period.ts'
+import type { examPeriodLabels, PeriodId } from './period.ts'
 
 export const creditLabels = { 1: '1単位', 2: '2単位', 4: '4単位' } as const
 export type Credits = keyof typeof creditLabels
@@ -113,6 +113,23 @@ export interface CalendarEvent {
 
 export type DateRange = Pick<CalendarEvent, 'start' | 'end'>
 
+/** 日程表の1つの試験期 */
+export interface ExamSchedulePeriod {
+  label: (typeof examPeriodLabels)[number]
+  reportDeadline: DateString
+  application: DateRange
+  /** 日付の順番を確かめるのに使う。画面には出さない */
+  ticketIssue: DateString
+  exam: DateRange
+  resultRelease: DateString
+}
+
+/** 翌年度の日程表（仕様書 2.3 examSchedule）。中身のデータは大学の資料なので公開しない */
+export interface ExamSchedule {
+  fiscalYear: number
+  periods: ExamSchedulePeriod[]
+}
+
 /** 前に取り込んだときから変わった予定（仕様書 2.3 calendarChange）。「確認した」を押すまで残す */
 export interface CalendarChange {
   eventId: string
@@ -121,4 +138,6 @@ export interface CalendarChange {
   from: DateRange
   /** カレンダーから消えたら null */
   to: DateRange | null
+  /** 前の日付が、カレンダーではなく日程表のものか */
+  fromSchedule: boolean
 }

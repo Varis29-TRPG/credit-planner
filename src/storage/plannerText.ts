@@ -56,6 +56,11 @@ function upgrade(value: unknown): unknown {
     })
     data = { ...data, version: 11, calendarEvents, calendarChanges: [] }
   }
+  // 版11には、翌年度の日程表がなかった
+  if (data.version === 11 && Array.isArray(data.calendarChanges)) {
+    const calendarChanges = data.calendarChanges.map((change: object) => ({ ...change, fromSchedule: false }))
+    data = { ...data, version: 12, calendarChanges, examSchedules: [] }
+  }
   return data
 }
 
@@ -64,11 +69,11 @@ function isPlannerData(value: unknown): value is PlannerData {
   const data = value as Partial<PlannerData>
   const { subjects, reports, exams, schoolings, tasks } = data
   const { blockedDays, syllabus, calendarEvents } = data
-  const { learnedPatterns, eventAssignments, calendarChanges } = data
+  const { learnedPatterns, eventAssignments, calendarChanges, examSchedules } = data
   const lists = [
     ...[subjects, reports, exams, schoolings, tasks, blockedDays],
     ...[syllabus, calendarEvents, learnedPatterns, eventAssignments],
-    calendarChanges,
+    ...[calendarChanges, examSchedules],
   ]
   const hasRest = data.enrollment !== undefined && typeof data.settings === 'object'
   return data.version === emptyPlannerData.version && hasRest && lists.every(Array.isArray)

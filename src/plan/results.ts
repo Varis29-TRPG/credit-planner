@@ -60,7 +60,7 @@ export interface PendingSchooling {
 
 /** 最終日から約1か月たって、結果が出ているころのスクーリング */
 export function findPendingSchoolings(data: PlannerData, today: DateString): PendingSchooling[] {
-  const terms = groupByInetTerm(withTentativeEvents(data.calendarEvents, today))
+  const terms = groupByInetTerm(withTentativeEvents(data, today))
   return data.subjects.flatMap((subject): PendingSchooling[] => {
     const schooling = findActiveSchooling(data, subject.code)
     if (!schooling || isFinishedSubject(subject) || schooling.status === 'notApplied') return []
