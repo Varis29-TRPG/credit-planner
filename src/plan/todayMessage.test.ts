@@ -14,31 +14,31 @@ function say(
   { problems = [] as PlanProblem[], isBlockedToday = false, hasSubjects = true, due = 0 } = {},
 ) {
   const plan = { today: tasks, problems, isBlockedToday }
-  const { headline, notes } = describeToday(plan, { today, hasSubjects, dueProcedureCount: due })
-  return `${headline.join('')}${notes.join('')}`
+  const { status, notes } = describeToday(plan, { today, hasSubjects, dueProcedureCount: due })
+  return [status, ...notes].join('／')
 }
 
 test('残りの数を出す。前の日にやめた作業は、今日の分に数える', () => {
-  expect(say([open, open])).toBe('今日はこの2つだけ。締切と残りの量から、アプリが決めました。')
-  expect(say([open, done, later])).toContain('あと1つで終わり。')
-  expect(say([make('inProgress', '2026-12-23')])).toContain('この1つだけ')
+  expect(say([open, open])).toBe('残り2つ／締切と残りの量から自動で選んでいます。')
+  expect(say([open, done, later])).toContain('残り1つ')
+  expect(say([make('inProgress', '2026-12-23')])).toContain('残り1つ')
 })
 
-test('多い日や、今日までの手続きがある日は「だけ」と言わない', () => {
-  expect(say([open, open, open, open])).toContain('今日はこの4つ。')
-  expect(say([open], { due: 1 })).toMatch(/^今日はこの1つ。.*今日までの手続きが1つあります/)
+test('今日までの手続きがあれば、一緒に知らせる', () => {
+  expect(say([open], { due: 1 })).toMatch(/^残り1つ.*今日までの手続きが1つあります/)
+  expect(say([], { due: 2 })).toContain('今日までの手続きが2つあります')
 })
 
 test('終わったとき', () => {
-  expect(say([done])).toBe('今日の分は、これで終わり。計画どおりに進んでいます。')
+  expect(say([done])).toBe('全部終わりました／計画どおりに進んでいます。')
   expect(say([done], { problems: [problem('info')] })).toContain('間に合う見込み')
-  expect(say([done, later])).toContain('今日は、ここまで。残りは、明日から')
+  expect(say([done, later])).toBe('残りは明日以降に回しました')
 })
 
 test('作業がないとき', () => {
-  expect(say([], { hasSubjects: false })).toContain('科目の登録から')
+  expect(say([], { hasSubjects: false })).toContain('まだ科目がありません')
   expect(say([], { isBlockedToday: true })).toContain('勉強しない日')
-  expect(say([])).toContain('今日の作業は、ありません')
+  expect(say([])).toBe('今日の作業はありません')
 })
 
 describe('計画に問題があれば、どの場面でも知らせ、安心できる文は出さない', () => {

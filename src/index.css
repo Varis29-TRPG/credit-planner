@@ -580,15 +580,20 @@ details.card {
 }
 
 /* 言葉の途中で折り返さない */
-.hero h2 > *,
 .welcome h2 > * {
   display: inline-block;
 }
 
-.hero em,
 .welcome em {
   color: var(--yellow);
   font-style: normal;
+}
+
+.hero-status {
+  margin: 0.25rem 0;
+  color: var(--yellow);
+  font-size: 1.25rem;
+  font-weight: 700;
 }
 
 .hero-note {

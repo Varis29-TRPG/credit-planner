@@ -33,7 +33,7 @@ export function TodayScreen({ data, onChange, onSelect, onOpenSchooling }: Props
   const warnings = findWarnings(data, today)
   const isAllDone = plan.today.every(({ task }) => task.status === 'done')
   const daysLeft = findProcedures(data, today).map((procedure) => daysLeftOf(procedure, today))
-  const { headline, notes } = describeToday(plan, {
+  const { status, notes } = describeToday(plan, {
     today,
     hasSubjects: data.subjects.length > 0,
     dueProcedureCount: daysLeft.filter((days) => days !== null && days <= 0).length,
@@ -73,11 +73,8 @@ export function TodayScreen({ data, onChange, onSelect, onOpenSchooling }: Props
     <section>
       <div className="band hero">
         <p className="hero-date">{formatFullDate(today)}</p>
-        <h2>
-          <span>{headline[0]}</span>
-          <em>{headline[1]}</em>
-          <span>{headline[2]}</span>
-        </h2>
+        <h2>今日のタスク</h2>
+        <p className="hero-status">{status}</p>
         {notes.map((note) => (
           <p key={note} className="hero-note">
             {note}
