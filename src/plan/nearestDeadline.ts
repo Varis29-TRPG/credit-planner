@@ -1,4 +1,4 @@
-/** トップ画面に出す、一番近い締切（仕様書 S-01） */
+/** トップ画面の「次の締切」に出す、一番近い締切と、次のリポート締切（仕様書 S-01） */
 import {
   groupByExamPeriod,
   requiredEventLabels,
@@ -64,6 +64,25 @@ function findSchoolingDates(data: PlannerData, today: DateString): NearestDeadli
         : schooling.classDates.find((date) => date >= today)
     return next ? [at('スクーリング受講日', next)] : []
   })
+}
+
+/** 次のリポート締切。いつも出すので、受ける予定に関係なく、全部の試験期から選ぶ */
+export function findNextReportDeadline(data: PlannerData, today: DateString): NearestDeadline | null {
+  const deadlines = groupByExamPeriod(withTentativeEvents(data, today)).flatMap(
+    ({ period, events: { reportDeadline } }): NearestDeadline[] =>
+      reportDeadline && reportDeadline.end >= today
+        ? [
+            {
+              period,
+              label: requiredEventLabels.reportDeadline,
+              date: reportDeadline.end,
+              daysLeft: daysBetween(today, reportDeadline.end),
+              tentative: reportDeadline.tentative,
+            },
+          ]
+        : [],
+  )
+  return deadlines.toSorted((a, b) => a.date.localeCompare(b.date))[0] ?? null
 }
 
 export function findNearestDeadline(data: PlannerData, today: DateString): NearestDeadline | null {

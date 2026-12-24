@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { applyCalendars } from '../calendar/deadlines.ts'
 import { sampleEvents } from '../calendar/sampleEvents.ts'
 import { addBlockedDay } from '../domain/blockedDays.ts'
-import type { DateString } from '../domain/date.ts'
+import { addDays, type DateString } from '../domain/date.ts'
 import type { PeriodId } from '../domain/period.ts'
 import { emptyPlannerData, type PlannerData } from '../domain/plannerData.ts'
 import {
@@ -18,7 +18,7 @@ import type { GradeRecord } from '../gradeImport/parseGradePage.ts'
 import { applyImport } from '../gradeImport/reconcile.ts'
 import { sampleSyllabus } from '../syllabus/sampleSyllabus.ts'
 import { importSyllabus } from '../syllabus/studyTasks.ts'
-import { findNearestDeadline } from './nearestDeadline.ts'
+import { findNearestDeadline, findNextReportDeadline } from './nearestDeadline.ts'
 import { buildStudyPlan } from './studyPlan.ts'
 
 const noResult = { status: null, date: null }
@@ -176,6 +176,22 @@ describe('一番近い締切', () => {
 
   test('締切がなければ null', () => {
     expect(findNearestDeadline(emptyPlannerData, start)).toBeNull()
+  })
+})
+
+describe('次のリポート締切', () => {
+  test('締切の当日までは出し、過ぎたら次の期のものを出す。受ける予定がない期でも出す', () => {
+    const at = (today: DateString) => findNextReportDeadline(planned, today)
+    const first = at('2026-12-01')!
+    expect(first).toMatchObject({ label: 'リポート締切', period: 'exam:2026:2月期', tentative: false })
+    expect(at(first.date)).toMatchObject({ period: 'exam:2026:2月期', daysLeft: 0 })
+    const next = at(addDays(first.date, 1))!
+    expect(next.period).not.toBe('exam:2026:2月期')
+    expect(next.tentative).toBe(true)
+  })
+
+  test('締切が分からなければ null', () => {
+    expect(findNextReportDeadline(emptyPlannerData, start)).toBeNull()
   })
 })
 

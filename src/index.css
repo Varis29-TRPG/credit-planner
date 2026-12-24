@@ -721,6 +721,10 @@ details.card {
   justify-content: space-between;
 }
 
+.nearest + .nearest {
+  margin-top: 0.75rem;
+}
+
 .countdown {
   color: var(--blue);
   font-size: 1.25rem;

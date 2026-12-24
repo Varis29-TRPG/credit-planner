@@ -5,7 +5,11 @@ import { formatPeriodId } from '../domain/period.ts'
 import type { PlannerData } from '../domain/plannerData.ts'
 import { postponeTask, resumeTask, setTaskStatus } from '../domain/subjectEdit.ts'
 import { summarizeCredits } from '../domain/subjectSummary.ts'
-import { findNearestDeadline } from '../plan/nearestDeadline.ts'
+import {
+  findNearestDeadline,
+  findNextReportDeadline,
+  type NearestDeadline,
+} from '../plan/nearestDeadline.ts'
 import { daysLeftOf, findProcedures } from '../plan/procedures.ts'
 import { buildStudyPlan, type TodayTask } from '../plan/studyPlan.ts'
 import { describeToday } from '../plan/todayMessage.ts'
@@ -109,7 +113,7 @@ export function TodayScreen({ data, onChange, onSelect, onOpenSchooling }: Props
           <WarningList warnings={warnings.filter(({ level }) => level === 'info')} onSelect={onSelect} />
         </div>
         <div>
-          <NearestDeadlineCard data={data} today={today} />
+          <NextDeadlines data={data} today={today} />
           {data.subjects.length > 0 && <CreditCard data={data} fiscalYear={fiscalYearOf(today)} />}
           {plan.estimatedPeriods.length > 0 && (
             <p className="note">
@@ -128,30 +132,41 @@ export function TodayScreen({ data, onChange, onSelect, onOpenSchooling }: Props
   )
 }
 
-function NearestDeadlineCard({ data, today }: { data: PlannerData; today: DateString }) {
+/** 一番近い締切と、次のリポート締切。同じものなら1つだけ出す */
+function NextDeadlines({ data, today }: { data: PlannerData; today: DateString }) {
   const nearest = findNearestDeadline(data, today)
+  const report = findNextReportDeadline(data, today)
+  const isSame = nearest?.period === report?.period && nearest?.label === report?.label
   return (
     <>
       <h3>次の締切</h3>
-      {nearest === null ? (
+      {nearest === null && report === null && (
         <p className="note">
           近い締切はありません。締切を読み込めているかは「締切」の画面で確かめられます。
         </p>
-      ) : (
-        <div className="card nearest">
-          <div>
-            <strong>{nearest.label}</strong>
-            <p className="note">
-              {formatPeriodId(nearest.period)}・{formatDate(nearest.date)}
-              {nearest.tentative && '（仮）'}
-            </p>
-          </div>
-          <strong className="countdown">
-            {nearest.daysLeft === 0 ? '今日' : `あと${nearest.daysLeft}日`}
-          </strong>
-        </div>
+      )}
+      {nearest !== null && <DeadlineCard deadline={nearest} />}
+      {report !== null && !isSame && <DeadlineCard deadline={report} />}
+      {report === null && nearest !== null && (
+        <p className="note">次のリポート締切は、まだ分かりません。</p>
       )}
     </>
+  )
+}
+
+function DeadlineCard({ deadline }: { deadline: NearestDeadline }) {
+  const { label, period, date, daysLeft, tentative } = deadline
+  return (
+    <div className="card nearest">
+      <div>
+        <strong>{label}</strong>
+        <p className="note">
+          {formatPeriodId(period)}・{formatDate(date)}
+          {tentative && '（仮）'}
+        </p>
+      </div>
+      <strong className="countdown">{daysLeft === 0 ? '今日' : `あと${daysLeft}日`}</strong>
+    </div>
   )
 }
 
