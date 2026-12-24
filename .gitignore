@@ -37,5 +37,11 @@ logs/
 .DS_Store
 Thumbs.db
 
+# AIへの指示書と、作業中のメモ。PCにだけ置く
+CLAUDE.md
+AGENTS.md
+PROGRESS.md
+.codex/
+
 # Claude Codeの個人用の設定
 .claude/settings.local.json
