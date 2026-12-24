@@ -4,7 +4,8 @@ import { fetchAllCalendars, type FetchedCalendars } from './calendar/fetchEvents
 import { todayInJapan, type DateString } from './domain/date.ts'
 import { errorText } from './domain/errorText.ts'
 import type { PlannerData } from './domain/plannerData.ts'
-import { assignPeriods, findPeriodChanges, type PeriodChange } from './plan/assignPeriods.ts'
+import { findPeriodChanges, type PeriodChange } from './plan/assignPeriods.ts'
+import { replan } from './plan/replan.ts'
 import { DeadlineScreen, type ImportState } from './screens/DeadlineScreen.tsx'
 import { navIcons } from './screens/icons.tsx'
 import { ImportScreen } from './screens/ImportScreen.tsx'
@@ -63,7 +64,7 @@ function App({
   /** 計画を組み直してから保存する。記録や締切を変える操作は、必ずここを通す */
   const save = useCallback(
     async (next: PlannerData) => {
-      const planned = assignPeriods(next, todayInJapan())
+      const planned = replan(next, todayInJapan())
       const changes = findPeriodChanges(next, planned)
       if (changes.length > 0) setPlanChanges(changes)
       // 保存が終わる前に次の操作をしても、前の操作が消えないように、先に画面へ反映する
@@ -109,7 +110,7 @@ function App({
         lastSaved.current = loaded
         setData(loaded)
         // 日付が進んだだけでも計画は変わるので、開いたときにも組み直す。変わらなければ保存しない
-        if (assignPeriods(loaded, todayInJapan()) !== loaded) {
+        if (replan(loaded, todayInJapan()) !== loaded) {
           await save(loaded).catch((reason: unknown) => setSaveError(errorText(reason)))
         }
         if (needsImport(loaded)) void importDeadlines()

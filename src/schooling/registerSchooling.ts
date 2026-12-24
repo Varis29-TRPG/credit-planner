@@ -145,7 +145,6 @@ export function removeSchooling(data: PlannerData, code: string): PlannerData {
 export function restoreExamTasks(data: PlannerData, subject: Subject): PlannerData {
   const current = tasksOfSubject(data, subject.code).filter((task) => !isSchoolingTask(task))
   const entry = findSyllabusEntry(data, subject.code)
-  if (!entry) return replaceTasks(data, subject.code, current)
   const fresh = createStudyTasks(subject, entry, data.reports, data.settings.readingParts)
   const freshIds = new Set(fresh.map(({ id }) => id))
   const extra = current.filter((task) => !freshIds.has(task.id))

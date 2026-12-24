@@ -41,7 +41,7 @@ export function TaskList({ data, subject, onChange }: Props) {
       </h3>
       {tasks.length === 0 && (
         <p>
-          作業がありません。シラバスのデータを読み込むと自動で作られます。「作業リストを直す」から自分で足すこともできます。
+          作業がありません。「作業リストを直す」から足せます。
         </p>
       )}
       <ol className="tasks">

@@ -40,7 +40,7 @@ export function SyllabusSection({ data, onSave }: Props) {
       <h2>シラバスのデータ</h2>
       <p>
         {data.syllabus.length === 0
-          ? 'まだ読み込んでいません。読み込むと、教材名が入り、作業リストが作られます。'
+          ? 'まだ読み込んでいません。読み込むと、教材名が入り、作業リストが章の区切りどおりになります。'
           : `読み込み済み：${data.syllabus.length}科目分`}
       </p>
       <label>
